@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <link rel="icon" href="assests/images/favicon.webp" type="image/x-icon">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blank Canvas</title>
+    <link rel="stylesheet" href="Web Canvas_styles.css">
+    <script src="dependencies/Three.js"></script>
+    <script src="dependencies/RGBE.js"></script>
+</head>
+
+<body>
+    <div id="game-elements-wrapper">
+        <div id="loading-screen">
+            <div id="pause-header">
+                <div class="logo-pause">
+                    <a href="../index.html">
+                        <img src="assests/images/favicon.webp" alt="(error) CUBIC Logo image not found">
+                    </a>
+                </div>
+                <a href="../index.html">
+                    <span class="logo-text-pause">CUBIC Games</span>
+                </a>
+            </div>
+            <span id="loading-text">Welcome to Blank Canvas :)</span>
+            <div id="instructions">
+            </div>
+        </div>
+        <div id="fps-container">
+            <div id="fps-counter">FPS: 0</div>
+            <canvas id="fps-graph"></canvas>
+        </div>
+        <div id="version-text">Alpha B010825</div>
+        <div id="darkness-overlay"></div>
+        <div id="warning-text"></div>
+
+        <div id="dev-overlay"></div>
+
+        <div id="mobile-controls">
+            <div id="joystick-container">
+                <div id="joystick"></div>
+            </div>
+            <div class="action-buttons">
+                <button id="jump-button" class="action-button">Jump</button>
+                <button id="sprint-button" class="action-button">Sprint</button>
+                <button id="crouch-button" class="action-button">Crouch</button>
+            </div>
+        </div>
+
+        <div id="sprint-sprite-display"></div>
+        <div id="crouch-sprite-display"></div>
+        <div id="flying-sprite-display"></div>
+    </div>
+
+    <div id="cubic-shop-window" class="ui-window">
+        <div class="window-corner top-left"></div>
+        <div class="window-corner top-right"></div>
+        <div class="window-corner bottom-left"></div>
+        <div class="window-corner bottom-right"></div>
+        <div class="window-content-area">
+            <div class="window-title-container">
+                <div class="window-title-line left"></div>
+                <span class="window-title-text">CUBIC Shop</span>
+                <div class="window-title-line right"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="minigames-window" class="ui-window">
+        <div class="window-corner top-left"></div>
+        <div class="window-corner top-right"></div>
+        <div class="window-corner bottom-left"></div>
+        <div class="window-corner bottom-right"></div>
+        <div class="window-content-area">
+            <div class="window-title-container">
+                <div class="window-title-line left"></div>
+                <span class="window-title-text">Minigames</span>
+                <div class="window-title-line right"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="orientation-message">
+        <img src="assests/images/Blanck_Canvas/Global_Sprites/rotate_device.webp"
+            alt="(error) Rotate Device image not found">
+        <p>
+            For the best experience Please rotate your device to landscape mode :)
+            <span class="top-right-corner"></span>
+            <span class="bottom-left-corner"></span>
+        </p>
+    </div>
+
+    <div id="announcement-container"></div>
+
+    <div id="mobile-window-toggles">
+        <button id="minigames-toggle-button" class="mobile-window-button">Minigames</button>
+        <button id="shop-toggle-button" class="mobile-window-button">Shop</button>
+    </div>
+
+    <div id="settings-window">
+        <div class="window-header">Settings</div>
+        <div class="window-content">
+            <div class="settings-divider">Graphics</div>
+            <div class="setting-item">
+                <label for="antialiasing-toggle">Antialiasing (Reload)</label>
+                <input type="checkbox" id="antialiasing-toggle">
+            </div>
+            <div class="setting-item">
+                <label for="pixel-ratio-slider">Pixel Ratio</label>
+                <input type="range" id="pixel-ratio-slider" min="0.5" max="2" step="0.1">
+                <span id="pixel-ratio-value">1.5</span>
+            </div>
+            <div class="setting-item">
+                <label for="shadow-map-slider">Shadow Quality</label>
+                <input type="range" id="shadow-map-slider" min="512" max="4096" step="512">
+                <span id="shadow-map-value">1024</span>
+            </div>
+            <div class="setting-item">
+                <label for="tone-mapping-select">Tone Mapping</label>
+                <select id="tone-mapping-select">
+                    <option value="0">None</option>
+                    <option value="1">Linear</option>
+                    <option value="2">Reinhard</option>
+                    <option value="3">Cineon</option>
+                    <option value="4">ACES Filmic</option>
+                </select>
+            </div>
+            <div class="setting-item">
+                <label for="exposure-slider">Exposure</label>
+                <input type="range" id="exposure-slider" min="0" max="2" step="0.1">
+                <span id="exposure-value">1.0</span>
+            </div>
+            <div class="setting-item">
+                <label for="fog-toggle">Enable Fog</label>
+                <input type="checkbox" id="fog-toggle">
+            </div>
+            <div class="setting-item">
+                <label for="fog-density-slider">Fog Density</label>
+                <input type="range" id="fog-density-slider" min="0" max="0.001" step="0.00005">
+                <span id="fog-density-value">0.0</span>
+            </div>
+
+            <div id="grid-settings-container">
+                <div class="settings-divider">Ground & Grid</div>
+                <div class="setting-item">
+                    <label for="grid-style-slider">Grid Style</label>
+                    <input type="range" id="grid-style-slider" min="0" max="1" step="0.01">
+                    <span id="grid-style-value">3D</span>
+                </div>
+                <div class="setting-item">
+                    <label for="texture-size-slider">Grid Cell Size</label>
+                    <input type="range" id="texture-size-slider" min="10" max="200" step="5">
+                    <span id="texture-size-value">20</span>
+                </div>
+                <div class="setting-item">
+                    <label for="grid-cross-length-slider">3D Cross Length</label>
+                    <input type="range" id="grid-cross-length-slider" min="1" max="20" step="0.5">
+                    <span id="grid-cross-length-value">8.0</span>
+                </div>
+                <div class="setting-item">
+                    <label for="grid-cross-width-slider">3D Cross Width</label>
+                    <input type="range" id="grid-cross-width-slider" min="0.1" max="5" step="0.1">
+                    <span id="grid-cross-width-value">1.0</span>
+                </div>
+                <div class="setting-item">
+                    <label for="grid-bar-width-slider">3D Bar Width</label>
+                    <input type="range" id="grid-bar-width-slider" min="0.1" max="2" step="0.1">
+                    <span id="grid-bar-width-value">0.5</span>
+                </div>
+            </div>
+
+            <div class="settings-divider">Controls</div>
+            <div class="setting-item">
+                <label for="mouse-sensitivity-slider">Mouse Sensitivity</label>
+                <input type="range" id="mouse-sensitivity-slider" min="0.001" max="0.01" step="0.0005">
+                <span id="mouse-sensitivity-value">0.002</span>
+            </div>
+            <div id="movement-settings-container">
+                <div class="settings-divider">Movement Physics</div>
+                <div class="setting-item">
+                    <label for="pm-accel-slider">Ground Accel</label>
+                    <input type="range" id="pm-accel-slider" min="1" max="50" step="0.5">
+                    <span id="pm-accel-value">30.0</span>
+                </div>
+                <div class="setting-item">
+                    <label for="pm-air-accel-slider">Air Accel</label>
+                    <input type="range" id="pm-air-accel-slider" min="0.1" max="20" step="0.1">
+                    <span id="pm-air-accel-value">10.0</span>
+                </div>
+                <div class="setting-item">
+                    <label for="pm-friction-slider">Friction</label>
+                    <input type="range" id="pm-friction-slider" min="1" max="20" step="0.5">
+                    <span id="pm-friction-value">7.0</span>
+                </div>
+                <div class="setting-item">
+                    <label for="pm-gravity-slider">Gravity</label>
+                    <input type="range" id="pm-gravity-slider" min="5" max="80" step="1">
+                    <span id="pm-gravity-value">40</span>
+                </div>
+                <div class="setting-item">
+                    <label for="pm-jump-strength-slider">Jump Strength</label>
+                    <input type="range" id="pm-jump-strength-slider" min="1" max="40" step="0.5">
+                    <span id="pm-jump-strength-value">20.0</span>
+                </div>
+                <div class="setting-item">
+                    <label for="max-speed-slider">Max Speed</label>
+                    <input type="range" id="max-speed-slider" min="10" max="200" step="1">
+                    <span id="max-speed-value">100</span>
+                </div>
+                <div class="setting-item">
+                    <label for="noclip-speed-slider">NoClip Speed</label>
+                    <input type="range" id="noclip-speed-slider" min="10" max="500" step="10">
+                    <span id="noclip-speed-value">100</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="core/Settings_Manager.js"></script>
+    <script src="core/Visual_Engine.js"></script>
+    <script src="core/Input_System.js"></script>
+    <script src="core/Movement_System.js"></script>
+    <script src="core/UI_System.js"></script>
+    <script>
+        // Surface startup errors visibly (helps when opened as file:// with DevTools closed)
+        window.addEventListener('error', function (e) {
+            console.error('Blank Canvas error:', e.message, e.filename, e.lineno);
+            const el = document.getElementById('warning-text');
+            if (el) {
+                el.style.opacity = 1;
+                el.style.background = 'rgba(120,0,0,0.85)';
+                el.style.padding = '10px 14px';
+                el.style.zIndex = '99999';
+                el.textContent = 'Error: ' + (e && e.message ? e.message : e);
+            }
+        });
+
+        const clock = new THREE.Clock();
+
+        // --- Loop Globals ---
+        let lastFrameTime = performance.now();
+        let lastFpsUpdateTime = 0;
+        const fpsUpdateInterval = 100;
+        window.isLoadingScreenVisible = true;
+        window.isDevMode = false;
+
+        // --- Entry Point ---
+        window.onload = function () {
+            // 1. Load Settings (Settings_System.js)
+            window.loadSettings();
+
+            // 2. Initialize Visuals (Visual_Engine.js)
+            initVisuals(window.gameSettings);
+
+            // 3. Initialize UI (UI_System.js)
+            initUI();
+
+            // 4. Initialize Input Listeners (Input_System.js)
+            setupInputListeners();
+
+            // 5. Initial Orientation Check (Input_System.js)
+            window.checkOrientation();
+
+            // 6. Show Loading Screen
+            document.getElementById('loading-screen').style.display = 'flex';
+            if (window.updateInstructions) window.updateInstructions();
+
+            // 7. Start Loop
+            animate();
+        };
+
+        // --- Main Game Loop ---
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // Pause logic if orientation is wrong (handled by CSS hiding wrapper, but good to save cycles)
+            if (!window.isLandscape) return;
+
+            try {
+                const currentTime = performance.now();
+                const deltaTime = Math.min(0.1, clock.getDelta()); // Cap delta to prevent huge jumps
+                const fps = 1 / deltaTime;
+                lastFrameTime = currentTime;
+
+                // FPS Counter Update
+                if (currentTime - lastFpsUpdateTime >= fpsUpdateInterval) {
+                    const fpsCounter = document.getElementById('fps-counter');
+                    if (fpsCounter) fpsCounter.textContent = `FPS: ${Math.round(fps)}`;
+                    lastFpsUpdateTime = currentTime;
+                    if (window.isDevMode && window.updateFPSGraph) window.updateFPSGraph(fps);
+                }
+
+                // 1. Visuals Update (Grid fade, etc)
+                if (typeof updateGridTransition === 'function') updateGridTransition(window.gameSettings);
+
+                // 2. Movement & Physics Update (Movement_System.js)
+                if (window.handleBoundaryEffects) window.handleBoundaryEffects();
+                if (window.updatePlayer) window.updatePlayer(deltaTime);
+
+                // 3. UI Overlays Update (UI_System.js)
+                if (window.updateDevOverlay) window.updateDevOverlay(deltaTime);
+                if (window.updateGamepadSpriteDisplays) window.updateGamepadSpriteDisplays();
+
+                // 4. Render Scene
+                if (window.renderer && window.scene && window.camera) {
+                    window.renderer.render(window.scene, window.camera);
+                }
+
+            } catch (error) {
+                console.error("Caught in animate loop:", error);
+                if (window.createAnnouncement) {
+                    window.createAnnouncement(`Loop Error: ${error.message}`, "assests/images/Blanck_Canvas/Global_Sprites/Error.webp");
+                }
+                // stop the loop on first fatal error to avoid spamming
+                throw error;
+            }
+        }
+    </script>
+</body>
+
+</html>
