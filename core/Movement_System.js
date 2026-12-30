@@ -258,6 +258,6 @@ window.toggleNoClip = function () {
 
 window.handleCameraInput = function (movementX, movementY) {
     window.cameraYaw -= movementX * window.gameSettings.mouseSensitivity;
-    window.cameraPitch -= movementY * window.gameSettings.mouseSensitivity;
+    window.cameraPitch -= movementY * window.gameSettings.mouseSensitivity * (window.gameSettings.invertY ? -1 : 1);
     window.cameraPitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, window.cameraPitch));
 };

@@ -7,7 +7,7 @@ let fpsCounterElement, loadingScreen, darknessOverlayElement, warningTextElement
 let joystickContainer, joystick, mobileControlsElement, orientationMessage, gameElementsWrapper;
 let sprintSpriteDisplayElement, crouchSpriteDisplayElement, flyingSpriteDisplayElement;
 let announcementContainer, devOverlayElement;
-let minigamesWindow, cubicShopWindow, mobileWindowToggles, settingsWindow, movementSettingsContainer, gridSettingsContainer;
+let settingsWindow, devModeToggle;
 let fpsGraphCanvas, fpsGraphCtx;
 let isDraggingSettings = false;
 let dragOffsetX, dragOffsetY;
@@ -49,9 +49,6 @@ function initUI() {
     announcementContainer = document.getElementById('announcement-container');
     devOverlayElement = document.getElementById('dev-overlay');
     gameElementsWrapper = document.getElementById('game-elements-wrapper');
-    minigamesWindow = document.getElementById('minigames-window');
-    cubicShopWindow = document.getElementById('cubic-shop-window');
-    mobileWindowToggles = document.getElementById('mobile-window-toggles');
     mobileControlsElement = document.getElementById('mobile-controls');
     joystickContainer = document.getElementById('joystick-container');
     joystick = document.getElementById('joystick');
@@ -59,16 +56,18 @@ function initUI() {
     crouchSpriteDisplayElement = document.getElementById('crouch-sprite-display');
     flyingSpriteDisplayElement = document.getElementById('flying-sprite-display');
 
-    movementSettingsContainer = document.getElementById('movement-settings-container');
-    gridSettingsContainer = document.getElementById('grid-settings-container');
+    devModeToggle = document.getElementById('dev-mode-toggle');
 
     fpsGraphCanvas = document.getElementById('fps-graph');
     fpsGraphCtx = fpsGraphCanvas.getContext('2d');
 
-    // Error Handler Visuals
+    // Error Handler Visuals (centralized in index.html; keep this as a fallback)
     window.onerror = function (message, source, lineno, colno, error) {
-        if (window.isDevMode) {
-            const errorMsg = `Error: ${message} at ${source.split('/').pop()}:${lineno}`;
+        if (window.reportError) {
+            window.reportError(message, source, lineno, colno, error);
+        } else if (window.isDevMode) {
+            const src = source ? String(source).split('/').pop() : '';
+            const errorMsg = `Error: ${message}${src ? ` at ${src}:${lineno}` : ''}`;
             createAnnouncement(errorMsg, "assests/images/Blanck_Canvas/Global_Sprites/Error.webp");
         }
         return false;
@@ -83,22 +82,14 @@ function initUI() {
     setupSettingsWindow();
 
     // Initialize visibility based on current Dev Mode state
-    movementSettingsContainer.style.display = window.isDevMode ? 'block' : 'none';
+    if (devModeToggle) devModeToggle.checked = window.isDevMode;
     if (fpsGraphCanvas) fpsGraphCanvas.style.display = window.isDevMode ? 'block' : 'none';
     if (devOverlayElement) devOverlayElement.style.display = window.isDevMode ? 'block' : 'none';
 }
 
 function setupUIEventListeners() {
-    // Window toggles
-    const minigamesToggleButton = document.getElementById('minigames-toggle-button');
-    if (minigamesToggleButton) minigamesToggleButton.addEventListener('click', toggleMinigamesWindow);
-    const shopToggleButton = document.getElementById('shop-toggle-button');
-    if (shopToggleButton) shopToggleButton.addEventListener('click', toggleCubicShopWindow);
-
-    // Stop propagation on windows
-    [settingsWindow, minigamesWindow, cubicShopWindow].forEach(win => {
-        if (win) win.addEventListener('mousedown', (e) => e.stopPropagation());
-    });
+    // Stop propagation on settings window so clicks don't fall through
+    if (settingsWindow) settingsWindow.addEventListener('mousedown', (e) => e.stopPropagation());
 
     // Mobile specific UI listeners
     if (isMobileDevice()) {
@@ -137,52 +128,30 @@ function setupUIEventListeners() {
 
 // --- Window & UI Management ---
 
-function toggleMinigamesWindow() {
-    window.isMinigamesOpen = !window.isMinigamesOpen;
-    minigamesWindow.classList.toggle('open', window.isMinigamesOpen);
-    updateMouseForUI();
-}
-
-function toggleCubicShopWindow() {
-    window.isCubicShopOpen = !window.isCubicShopOpen;
-    cubicShopWindow.classList.toggle('open', window.isCubicShopOpen);
-    updateMouseForUI();
-}
-
 function toggleSettingsWindow() {
     const isVisible = settingsWindow.style.display === 'block';
     if (isVisible) {
         settingsWindow.style.display = 'none';
-        if (!window.isMinigamesOpen && !window.isCubicShopOpen && !isMobileDevice()) {
-            try { renderer.domElement.requestPointerLock(); } catch (e) { }
+        if (!isMobileDevice() && window.requestGamePointerLock) {
+            window.requestGamePointerLock();
         }
     } else {
         settingsWindow.style.display = 'block';
-        if (window.isPointerLocked) document.exitPointerLock();
+        if (window.isPointerLocked && window.exitGamePointerLock) window.exitGamePointerLock();
     }
-}
-
-function updateMouseForUI() {
-    const anyWindowOpen = window.isMinigamesOpen || window.isCubicShopOpen || settingsWindow.style.display === 'block';
-    if (anyWindowOpen) {
-        if (window.isPointerLocked) document.exitPointerLock();
-    } else {
-        if (!window.isPointerLocked && !isMobileDevice()) {
-            try { renderer.domElement.requestPointerLock(); } catch (e) { console.error("Error requesting pointer lock:", e); }
-        }
-    }
-    updateCursorVisibility();
 }
 
 // --- Dev Mode Logic ---
 
 window.toggleDevMode = function () {
-    window.isDevMode = !window.isDevMode;
+    window.setDevMode(!window.isDevMode, true);
+};
 
-    // Toggle Movement Settings visibility in Settings Window
-    if (movementSettingsContainer) {
-        movementSettingsContainer.style.display = window.isDevMode ? 'block' : 'none';
-    }
+window.setDevMode = function (enabled, announce) {
+    window.isDevMode = !!enabled;
+
+    // Keep the visible Dev Mode checkbox in sync with F3 / persisted state
+    if (devModeToggle) devModeToggle.checked = window.isDevMode;
 
     // Toggle FPS Graph visibility
     if (fpsGraphCanvas) {
@@ -195,8 +164,12 @@ window.toggleDevMode = function () {
         if (!window.isDevMode) devOverlayElement.textContent = "";
     }
 
+    // Persist
+    if (window.gameSettings) window.gameSettings.devMode = window.isDevMode;
+    if (window.saveSettings) window.saveSettings();
+
     // Announcement
-    if (window.createAnnouncement) {
+    if (announce && window.createAnnouncement) {
         if (window.isDevMode) {
             window.createAnnouncement("Dev Mode Enabled", "assests/images/Blanck_Canvas/Global_Sprites/Dev_Mode_ON.webp");
         } else {
@@ -245,20 +218,25 @@ function makeEditable(spanElement, sliderElement, formatFunction) {
         input.focus();
 
         const finalizeEdit = () => {
-            if (input.parentNode && spanElement.dataset.editing === 'true') {
-                let newValue = parseFloat(input.value);
-                newValue = Math.max(parseFloat(input.min), Math.min(parseFloat(input.max), newValue));
-                const step = parseFloat(sliderElement.step);
-                if (!isNaN(step) && step !== 0) newValue = Math.round(newValue / step) * step;
-                sliderElement.value = newValue;
-                spanElement.textContent = formatFunction(newValue);
-                input.parentNode.replaceChild(spanElement, input);
-                spanElement.dataset.editing = 'false';
-                const event = new Event('input', { bubbles: true });
-                sliderElement.dispatchEvent(event);
-            }
+            if (spanElement.dataset.editing !== 'true') return;
+            // Removing a focused input can fire 'blur' synchronously; finish state and
+            // detach listeners before mutating the DOM to prevent re-entrant replaceChild.
+            spanElement.dataset.editing = 'false';
             input.removeEventListener('blur', finalizeEdit);
             input.removeEventListener('keydown', handleKeydown);
+
+            const parent = input.parentNode;
+            if (!parent) return;
+
+            let newValue = parseFloat(input.value);
+            if (isNaN(newValue)) newValue = parseFloat(sliderElement.value);
+            newValue = Math.max(parseFloat(input.min), Math.min(parseFloat(input.max), newValue));
+            const step = parseFloat(sliderElement.step);
+            if (!isNaN(step) && step !== 0) newValue = Math.round(newValue / step) * step;
+            sliderElement.value = newValue;
+            spanElement.textContent = formatFunction(newValue);
+            parent.replaceChild(spanElement, input);
+            sliderElement.dispatchEvent(new Event('input', { bubbles: true }));
         };
         const handleKeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); finalizeEdit(); } };
         input.addEventListener('blur', finalizeEdit);
@@ -346,13 +324,14 @@ function setupSettingsWindow() {
         } else {
             scene.fog = null;
         }
+        if (window.updateSkyBackground) window.updateSkyBackground();
         saveSettings();
     });
     fogDensitySlider.addEventListener('input', (e) => {
         const value = parseFloat(e.target.value);
         gameSettings.fogDensity = value;
         fogDensityValue.textContent = value.toFixed(5);
-        if (scene.fog) scene.fog.density = value;
+        if (window.updateSkyBackground) window.updateSkyBackground();
         saveSettings();
     });
 
@@ -361,77 +340,7 @@ function setupSettingsWindow() {
     makeEditable(exposureValue, exposureSlider, (val) => val.toFixed(1));
     makeEditable(fogDensityValue, fogDensitySlider, (val) => val.toFixed(5));
 
-    // Grid Settings
-    const gridStyleSlider = document.getElementById('grid-style-slider');
-    const gridStyleValue = document.getElementById('grid-style-value');
-    const textureSizeSlider = document.getElementById('texture-size-slider');
-    const textureSizeValue = document.getElementById('texture-size-value');
-    const gridCrossLengthSlider = document.getElementById('grid-cross-length-slider');
-    const gridCrossLengthValue = document.getElementById('grid-cross-length-value');
-    const gridCrossWidthSlider = document.getElementById('grid-cross-width-slider');
-    const gridCrossWidthValue = document.getElementById('grid-cross-width-value');
-    const gridBarWidthSlider = document.getElementById('grid-bar-width-slider');
-    const gridBarWidthValue = document.getElementById('grid-bar-width-value');
-
-    gridStyleSlider.value = gameSettings.gridTransition;
-    updateGridStyleLabel(gameSettings.gridTransition);
-    textureSizeSlider.value = gameSettings.textureSize;
-    textureSizeValue.textContent = gameSettings.textureSize;
-    gridCrossLengthSlider.value = gameSettings.gridCrossLength;
-    gridCrossLengthValue.textContent = gameSettings.gridCrossLength.toFixed(1);
-    gridCrossWidthSlider.value = gameSettings.gridCrossWidth;
-    gridCrossWidthValue.textContent = gameSettings.gridCrossWidth.toFixed(1);
-    gridBarWidthSlider.value = gameSettings.gridBarWidth;
-    gridBarWidthValue.textContent = gameSettings.gridBarWidth.toFixed(1);
-
-    gridStyleSlider.addEventListener('input', (e) => {
-        const value = parseFloat(e.target.value);
-        gameSettings.gridTransition = value;
-        updateGridStyleLabel(value);
-        saveSettings();
-    });
-
-    textureSizeSlider.addEventListener('input', (e) => {
-        const value = parseFloat(e.target.value);
-        gameSettings.textureSize = value;
-        gameSettings.gridSpacing = value;
-        textureSizeValue.textContent = value;
-        updateTextureSize(gameSettings); // Call Visual_Engine
-        saveSettings();
-        createInstancedGrid(gameSettings); // Call Visual_Engine
-    });
-
-    const gridUpdateHandler = () => {
-        createInstancedGrid(gameSettings); // Call Visual_Engine
-        updateGridTransition(gameSettings); // Call Visual_Engine
-        saveSettings();
-    };
-
-    gridCrossLengthSlider.addEventListener('input', (e) => {
-        const value = parseFloat(e.target.value);
-        gameSettings.gridCrossLength = value;
-        gridCrossLengthValue.textContent = value.toFixed(1);
-        gridUpdateHandler();
-    });
-    gridCrossWidthSlider.addEventListener('input', (e) => {
-        const value = parseFloat(e.target.value);
-        gameSettings.gridCrossWidth = value;
-        gridCrossWidthValue.textContent = value.toFixed(1);
-        gridUpdateHandler();
-    });
-    gridBarWidthSlider.addEventListener('input', (e) => {
-        const value = parseFloat(e.target.value);
-        gameSettings.gridBarWidth = value;
-        gridBarWidthValue.textContent = value.toFixed(1);
-        gridUpdateHandler();
-    });
-
-    makeEditable(textureSizeValue, textureSizeSlider, (val) => val.toString());
-    makeEditable(gridCrossLengthValue, gridCrossLengthSlider, (val) => val.toFixed(1));
-    makeEditable(gridCrossWidthValue, gridCrossWidthSlider, (val) => val.toFixed(1));
-    makeEditable(gridBarWidthValue, gridBarWidthSlider, (val) => val.toFixed(1));
-
-    // Mouse Sensitivity
+    // Controls
     const mouseSensitivitySlider = document.getElementById('mouse-sensitivity-slider');
     const mouseSensitivityValue = document.getElementById('mouse-sensitivity-value');
     mouseSensitivitySlider.value = gameSettings.mouseSensitivity;
@@ -444,98 +353,130 @@ function setupSettingsWindow() {
     });
     makeEditable(mouseSensitivityValue, mouseSensitivitySlider, (val) => val.toFixed(4));
 
-    // Physics Settings
-    const pmAccelSlider = document.getElementById('pm-accel-slider');
-    const pmAccelValue = document.getElementById('pm-accel-value');
-    pmAccelSlider.value = gameSettings.pm_accel;
-    pmAccelValue.textContent = gameSettings.pm_accel.toFixed(1);
-    pmAccelSlider.addEventListener('input', (e) => {
-        const value = parseFloat(e.target.value);
-        window.PM_ACCEL = value;
-        pmAccelValue.textContent = value.toFixed(1);
+    const invertYToggle = document.getElementById('invert-y-toggle');
+    invertYToggle.checked = !!gameSettings.invertY;
+    window.isYAxisInverted = !!gameSettings.invertY;
+    invertYToggle.addEventListener('change', (e) => {
+        gameSettings.invertY = e.target.checked;
+        window.isYAxisInverted = e.target.checked;
         saveSettings();
     });
 
-    const pmAirAccelSlider = document.getElementById('pm-air-accel-slider');
-    const pmAirAccelValue = document.getElementById('pm-air-accel-value');
-    pmAirAccelSlider.value = gameSettings.pm_air_accel;
-    pmAirAccelValue.textContent = gameSettings.pm_air_accel.toFixed(1);
-    pmAirAccelSlider.addEventListener('input', (e) => {
+    const fovSlider = document.getElementById('fov-slider');
+    const fovValue = document.getElementById('fov-value');
+    fovSlider.value = gameSettings.fov;
+    fovValue.textContent = String(gameSettings.fov);
+    window.camera.fov = gameSettings.fov;
+    window.camera.updateProjectionMatrix();
+    fovSlider.addEventListener('input', (e) => {
         const value = parseFloat(e.target.value);
-        window.PM_AIR_ACCEL = value;
-        pmAirAccelValue.textContent = value.toFixed(1);
+        gameSettings.fov = value;
+        fovValue.textContent = String(value);
+        window.camera.fov = value;
+        window.camera.updateProjectionMatrix();
+        saveSettings();
+    });
+    makeEditable(fovValue, fovSlider, (val) => val.toFixed(0));
+
+    // Intro Animation controls
+    const introSliders = [
+        ['intro-duration-slider', 'intro-duration-value', 'duration', (v) => v.toFixed(1)],
+        ['intro-exp-power-slider', 'intro-exp-power-value', 'expPower', (v) => v.toFixed(1)],
+        ['intro-end-radius-slider', 'intro-end-radius-value', 'endRadius', (v) => v.toFixed(0)],
+        ['intro-plus-start-slider', 'intro-plus-start-value', 'plusStart', (v) => v.toFixed(3)],
+        ['intro-plus-grow-slider', 'intro-plus-grow-value', 'plusGrow', (v) => v.toFixed(3)],
+        ['intro-line-start-slider', 'intro-line-start-value', 'lineStart', (v) => v.toFixed(3)],
+        ['intro-line-grow-slider', 'intro-line-grow-value', 'lineGrow', (v) => v.toFixed(3)],
+        ['intro-sky-start-slider', 'intro-sky-start-value', 'skyStart', (v) => v.toFixed(2)],
+        ['intro-sky-end-slider', 'intro-sky-end-value', 'skyEnd', (v) => v.toFixed(2)],
+        ['intro-sky-duration-slider', 'intro-sky-duration-value', 'skyDuration', (v) => v.toFixed(2) + 'x'],
+        ['intro-sky-ease-slider', 'intro-sky-ease-value', 'skyEase', (v) => v.toFixed(1)],
+        ['intro-sky-feather-slider', 'intro-sky-feather-value', 'skyFeather', (v) => v.toFixed(3)],
+        ['intro-sky-tile-size-slider', 'intro-sky-tile-size-value', 'skyTileSize', (v) => v.toFixed(2)],
+        ['intro-sky-float-slider', 'intro-sky-float-value', 'skyFloat', (v) => v.toFixed(2)],
+        ['intro-sky-wave-slider', 'intro-sky-wave-value', 'skyWave', (v) => v.toFixed(2)],
+        ['intro-transition-start-slider', 'intro-transition-start-value', 'transitionStart', (v) => v.toFixed(2)],
+        ['intro-transition-end-slider', 'intro-transition-end-value', 'transitionEnd', (v) => v.toFixed(2)]
+    ];
+    gameSettings.introAnimation = gameSettings.introAnimation || {};
+
+    const syncIntroSliders = () => {
+        for (const [sliderId, valueId, key, fmt] of introSliders) {
+            const slider = document.getElementById(sliderId);
+            const label = document.getElementById(valueId);
+            slider.value = gameSettings.introAnimation[key];
+            label.textContent = fmt(parseFloat(slider.value));
+        }
+    };
+    syncIntroSliders();
+
+    for (const [sliderId, valueId, key, fmt] of introSliders) {
+        const slider = document.getElementById(sliderId);
+        const label = document.getElementById(valueId);
+        slider.addEventListener('input', (e) => {
+            const value = parseFloat(e.target.value);
+            gameSettings.introAnimation[key] = value;
+            label.textContent = fmt(value);
+            // Ensure end times stay after their corresponding start times
+            if (key === 'transitionStart' && value >= gameSettings.introAnimation.transitionEnd) {
+                gameSettings.introAnimation.transitionEnd = Math.min(1, value + 0.05);
+                syncIntroSliders();
+            }
+            if (key === 'skyStart' && value >= gameSettings.introAnimation.skyEnd - 0.08) {
+                gameSettings.introAnimation.skyEnd = Math.min(0.98, value + 0.08);
+                syncIntroSliders();
+            }
+            if (key === 'skyEnd' && value <= gameSettings.introAnimation.skyStart + 0.08) {
+                gameSettings.introAnimation.skyStart = Math.max(0.05, value - 0.08);
+                syncIntroSliders();
+            }
+            if (key === 'skyTileSize' && window.rebuildIntroSkyTiles) {
+                window.rebuildIntroSkyTiles();
+            }
+            saveSettings();
+        });
+        makeEditable(label, slider, fmt);
+    }
+
+    const introEnabledToggle = document.getElementById('intro-enabled-toggle');
+    introEnabledToggle.checked = gameSettings.playIntroOnLoad !== false;
+    introEnabledToggle.addEventListener('change', (e) => {
+        gameSettings.playIntroOnLoad = e.target.checked;
         saveSettings();
     });
 
-    const pmFrictionSlider = document.getElementById('pm-friction-slider');
-    const pmFrictionValue = document.getElementById('pm-friction-value');
-    pmFrictionSlider.value = gameSettings.pm_friction;
-    pmFrictionValue.textContent = gameSettings.pm_friction.toFixed(1);
-    pmFrictionSlider.addEventListener('input', (e) => {
-        const value = parseFloat(e.target.value);
-        window.PM_FRICTION = value;
-        pmFrictionValue.textContent = value.toFixed(1);
+    document.getElementById('intro-reset-defaults-btn').addEventListener('click', () => {
+        const defaults = {
+            duration: 5.0, expPower: 20.0, endRadius: 1500, waveReach: 1.0,
+            plusStart: 0.004, plusGrow: 0.025, lineStart: 0.006, lineGrow: 0.04,
+            skyStart: 0.30, skyEnd: 0.88, skyDuration: 2.5, skyEase: 1.6, skyFeather: 0.055,
+            skyTileSize: 1.0, skyFloat: 0.13, skyWave: 0.6,
+            transitionStart: 0.65, transitionEnd: 0.95
+        };
+        gameSettings.introAnimation = defaults;
+        syncIntroSliders();
         saveSettings();
+        if (window.rebuildIntroSkyTiles) window.rebuildIntroSkyTiles();
+        createAnnouncement('Intro animation reset to defaults', "assests/images/Blanck_Canvas/Global_Sprites/Alert.webp");
     });
 
-    const pmGravitySlider = document.getElementById('pm-gravity-slider');
-    const pmGravityValue = document.getElementById('pm-gravity-value');
-    pmGravitySlider.value = gameSettings.pm_gravity;
-    pmGravityValue.textContent = gameSettings.pm_gravity.toFixed(0);
-    pmGravitySlider.addEventListener('input', (e) => {
-        const value = parseFloat(e.target.value);
-        window.PM_GRAVITY = value;
-        pmGravityValue.textContent = value.toFixed(0);
-        saveSettings();
+    document.getElementById('replay-intro-btn').addEventListener('click', () => {
+        if (window.startIntroAnimation) {
+            window.startIntroAnimation();
+            createAnnouncement('Replaying intro animation', "assests/images/Blanck_Canvas/Global_Sprites/Alert.webp");
+        }
     });
 
-    const pmJumpStrengthSlider = document.getElementById('pm-jump-strength-slider');
-    const pmJumpStrengthValue = document.getElementById('pm-jump-strength-value');
-    pmJumpStrengthSlider.value = gameSettings.pm_jump_strength;
-    pmJumpStrengthValue.textContent = gameSettings.pm_jump_strength.toFixed(1);
-    pmJumpStrengthSlider.addEventListener('input', (e) => {
-        const value = parseFloat(e.target.value);
-        window.PM_JUMP_STRENGTH = value;
-        pmJumpStrengthValue.textContent = value.toFixed(1);
-        saveSettings();
+    // System
+    if (devModeToggle) {
+        devModeToggle.checked = window.isDevMode;
+        devModeToggle.addEventListener('change', (e) => window.setDevMode(e.target.checked, true));
+    }
+
+    document.getElementById('reset-settings-btn').addEventListener('click', () => {
+        localStorage.removeItem('blankCanvasSettings');
+        location.reload();
     });
-
-    const maxSpeedSlider = document.getElementById('max-speed-slider');
-    const maxSpeedValue = document.getElementById('max-speed-value');
-    maxSpeedSlider.value = gameSettings.max_speed;
-    maxSpeedValue.textContent = gameSettings.max_speed.toFixed(0);
-    maxSpeedSlider.addEventListener('input', (e) => {
-        const value = parseFloat(e.target.value);
-        window.MAX_SPEED = value;
-        maxSpeedValue.textContent = value.toFixed(0);
-        saveSettings();
-    });
-
-    const noclipSpeedSlider = document.getElementById('noclip-speed-slider');
-    const noclipSpeedValue = document.getElementById('noclip-speed-value');
-    noclipSpeedSlider.value = gameSettings.noclip_speed;
-    noclipSpeedValue.textContent = gameSettings.noclip_speed.toFixed(0);
-    noclipSpeedSlider.addEventListener('input', (e) => {
-        const value = parseFloat(e.target.value);
-        window.NOCLIP_SPEED = value;
-        noclipSpeedValue.textContent = value.toFixed(0);
-        saveSettings();
-    });
-
-    makeEditable(pmAccelValue, pmAccelSlider, (val) => val.toFixed(1));
-    makeEditable(pmAirAccelValue, pmAirAccelSlider, (val) => val.toFixed(1));
-    makeEditable(pmFrictionValue, pmFrictionSlider, (val) => val.toFixed(1));
-    makeEditable(pmGravityValue, pmGravitySlider, (val) => val.toFixed(0));
-    makeEditable(pmJumpStrengthValue, pmJumpStrengthSlider, (val) => val.toFixed(1));
-    makeEditable(maxSpeedValue, maxSpeedSlider, (val) => val.toFixed(0));
-    makeEditable(noclipSpeedValue, noclipSpeedSlider, (val) => val.toFixed(0));
-}
-
-function updateGridStyleLabel(value) {
-    const gridStyleValue = document.getElementById('grid-style-value');
-    if (value <= 0.05) gridStyleValue.textContent = '3D';
-    else if (value >= 0.95) gridStyleValue.textContent = '2D';
-    else gridStyleValue.textContent = 'Mix';
 }
 
 function updateInstructions() {
@@ -545,9 +486,9 @@ function updateInstructions() {
     if (isMobileDevice()) {
         instructionsText = `Tap to Enter!<br>Double-tap FPS to open Settings`;
     } else if (window.isGamepadConnected()) {
-        instructionsText = `Press Start to Play<br>L Joystick to move<br>R Joystick to look around<br>A / X to jump<br>B / O to Crouch<br>X / Square to Sprint<br>D-pad Right for Minigames<br>D-pad Left for Shop`;
+        instructionsText = `Press Start to Play<br>L Joystick to move<br>R Joystick to look around<br>A / X to jump<br>B / O to Crouch<br>X / Square to Sprint`;
     } else {
-        instructionsText = `Click to enter!<br>Use Arrow Keys or WASD to move<br>E for Minigames, Q for Shop<br>M for Settings<br>Press ESC to release mouse<br>Hold SHIFT for Sprint<br>Hold CTRL for Crouch<br>Press SPACE to Jump`;
+        instructionsText = `Click to enter!<br>Use Arrow Keys or WASD to move<br>M for Settings<br>Press ESC to release mouse<br>Hold SHIFT for Sprint<br>Hold CTRL for Crouch<br>Press SPACE to Jump`;
     }
 
     if (instructionsElement) instructionsElement.innerHTML = instructionsText;
@@ -559,16 +500,13 @@ function updateMobileControlsVisibility() {
         if (isFullscreen && window.isLandscape) {
             mobileControlsElement.style.display = 'flex';
             mobileControlsElement.classList.add('active');
-            mobileWindowToggles.classList.add('active');
             window.updateButtonSprites(); // Called from Movement_System via window
         } else {
             mobileControlsElement.style.display = 'none';
             mobileControlsElement.classList.remove('active');
-            mobileWindowToggles.classList.remove('active');
         }
     } else {
         mobileControlsElement.style.display = 'none';
-        mobileWindowToggles.classList.remove('active');
     }
 }
 
@@ -579,9 +517,13 @@ window.createAnnouncement = function (text, imageUrl) {
     const textElement = document.createElement('p');
     textElement.textContent = text;
     const imageElement = document.createElement('img');
-    imageElement.src = imageUrl;
     imageElement.alt = 'Announcement Icon';
-    imageElement.onerror = () => { imageElement.style.display = 'none'; };
+    if (imageUrl) {
+        imageElement.src = imageUrl;
+        imageElement.onerror = () => { imageElement.style.display = 'none'; };
+    } else {
+        imageElement.style.display = 'none';
+    }
 
     ['top-left', 'top-right', 'bottom-left', 'bottom-right'].forEach(pos => {
         const span = document.createElement('span');
@@ -816,7 +758,7 @@ window.updateGamepadSpriteDisplays = function () {
 }
 
 window.updateCursorVisibility = function () {
-    const anyWindowOpen = window.isMinigamesOpen || window.isCubicShopOpen || (settingsWindow && settingsWindow.style.display === 'block');
+    const anyWindowOpen = settingsWindow && settingsWindow.style.display === 'block';
     if (anyWindowOpen || window.isLoadingScreenVisible) renderer.domElement.style.cursor = 'grab';
     else if (window.isPointerLocked) renderer.domElement.style.cursor = 'none';
     else if (window.isGamepadConnected()) renderer.domElement.style.cursor = window.isMouseActive ? 'grab' : 'none';

@@ -4,19 +4,21 @@
 
 window.gameSettings = {
     antialias: true,
-    pixelRatio: 1.5,
+    pixelRatio: 2,
     shadowMapSize: 1024,
-    mouseSensitivity: 0.00025,
+    mouseSensitivity: 0.0025,
     toneMapping: THREE.LinearToneMapping,
-    toneMappingExposure: 1.0,
+    toneMappingExposure: 0.8,
     fogEnabled: false,
     fogDensity: 0.00025,
     gridTransition: 0.0,
     textureSize: 20,
     gridSpacing: 20,
-    gridCrossLength: 8,
-    gridCrossWidth: 1,
-    gridBarWidth: 0.5,
+    // Ratios derived from Blank_Plane.png so 3D grid matches the 2D texture exactly
+    gridCrossLength: 9.2,
+    gridCrossWidth: 1.2,
+    gridBarWidth: 0.6,
+    gridMatchedToTexture: true,
 
     // Physics Defaults
     pm_accel: 30.0,
@@ -25,16 +27,72 @@ window.gameSettings = {
     pm_gravity: 50.0,
     pm_jump_strength: 20.0,
     max_speed: 100,
-    noclip_speed: 200
+    noclip_speed: 200,
+
+    // Intro Animation Parameters (exponentially expanding radial wave)
+    introAnimation: {
+        duration: 5.0,          // Total animation time in seconds
+        expPower: 20.0,         // >1: slow at start, very fast at the end
+        endRadius: 1500,        // Distance the expanding circle travels (world units)
+        waveReach: 1.0,         // Fraction of endRadius reached by the animated wave
+        plusStart: 0.004,       // Arrival delay before a tiny plus becomes visible
+        plusGrow: 0.025,        // Time for a visible tiny plus to grow to full size
+        lineStart: 0.006,       // Delay after plus completion before its line starts growing
+        lineGrow: 0.04,         // Time for one line to grow from plus to the next plus
+        skyStart: 0.30,         // Fraction of duration when the sky scan begins
+        skyEnd: 0.88,           // Fraction of duration when the sky scan finishes
+        skyDuration: 2.5,       // Multiplier for the sky scan duration (0.25 = faster, 3 = slower)
+        skyEase: 1.6,           // Scan acceleration: slower at the bottom, faster overhead
+        skyFeather: 0.055,      // Softness of the rising circular scan edge
+        skyTileSize: 1.0,       // Sky square size multiplier (smaller = more squares)
+        skyFloat: 0.13,         // How far in front of its destination each square starts
+        skyWave: 0.6,           // Random wave strength for each row of sky squares
+        transitionStart: 0.65,  // Fraction of duration when the 2D floor crossfade begins
+        transitionEnd: 0.95     // Fraction of duration when the 2D floor is fully shown
+    },
+
+    // System
+    devMode: true,
+    invertY: false,
+    fov: 90,
+    playIntroOnLoad: true
 };
 
 window.loadSettings = function () {
     const savedSettings = localStorage.getItem('blankCanvasSettings');
     if (savedSettings) {
         const parsed = JSON.parse(savedSettings);
+        const defaultIntroAnimation = Object.assign({}, window.gameSettings.introAnimation);
         Object.assign(window.gameSettings, parsed);
+        // Keep all intro animation keys even if the saved settings came from an older version
+        window.gameSettings.introAnimation = Object.assign(
+            {},
+            defaultIntroAnimation,
+            parsed.introAnimation || {}
+        );
+
+        // One-time upgrade: earlier skyDuration defaults (1.0 / 2.0) are now 2.5.
+        // Only bump saves that still carry an old default, without overriding later choices.
+        if (!localStorage.getItem('blankCanvasSkyDurationV3')) {
+            const sd = window.gameSettings.introAnimation.skyDuration;
+            if (sd === 1.0 || sd === 2.0) {
+                window.gameSettings.introAnimation.skyDuration = 2.5;
+            }
+            localStorage.setItem('blankCanvasSkyDurationV3', '1');
+        }
 
         window.gameSettings.gridSpacing = window.gameSettings.textureSize;
+
+        // Migrate the old mouse sensitivity default so existing saves get the new default
+        if (window.gameSettings.mouseSensitivity === 0.00025) {
+            window.gameSettings.mouseSensitivity = 0.0025;
+        }
+
+        // Re-apply texture-matched 3D grid dimensions for saved settings created before
+        // the grid was matched to Blank_Plane.png (unless the user customized them).
+        if (window.gameSettings.gridMatchedToTexture !== false && window.getTextureMatchedGrid) {
+            Object.assign(window.gameSettings, window.getTextureMatchedGrid(window.gameSettings.textureSize));
+        }
 
         // Apply Physics Settings to Global Variables used by Movement_System
         if (typeof window.PM_ACCEL !== 'undefined') {
@@ -47,6 +105,20 @@ window.loadSettings = function () {
             window.NOCLIP_SPEED = window.gameSettings.noclip_speed;
         }
     }
+
+    // Restore persisted dev mode state
+    window.isDevMode = !!window.gameSettings.devMode;
+};
+
+// Returns the 3D grid dimensions that exactly match the 2D Blank_Plane.png texture
+// for a given tile size (textureSize / gridSpacing in world units).
+window.getTextureMatchedGrid = function (spacing) {
+    const s = Number(spacing) || 20;
+    return {
+        gridCrossLength: 0.46 * s, // 2 * 230px / 1000px
+        gridCrossWidth: 0.06 * s,  // 2 * 30px / 1000px
+        gridBarWidth: 0.03 * s     // 2 * 15px / 1000px
+    };
 };
 
 window.saveSettings = function () {
@@ -60,5 +132,6 @@ window.saveSettings = function () {
         window.gameSettings.max_speed = window.MAX_SPEED;
         window.gameSettings.noclip_speed = window.NOCLIP_SPEED;
     }
+    window.gameSettings.devMode = !!window.isDevMode;
     localStorage.setItem('blankCanvasSettings', JSON.stringify(window.gameSettings));
 };

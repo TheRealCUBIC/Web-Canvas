@@ -1,4 +1,4 @@
-@font-face {
+﻿@font-face {
     font-family: 'Minecraft';
     src: url('assests/fonts/Minecraft.ttf') format('truetype');
     font-weight: normal;
@@ -257,7 +257,7 @@ canvas {
 
 #orientation-message {
     display: none;
-    position: absolute;
+    position: fixed;
     top: 0;
     left: 0;
     width: 100%;
@@ -269,7 +269,7 @@ canvas {
     flex-direction: column;
     justify-content: center;
     align-items: center;
-    z-index: 1001;
+    z-index: 10000;
 }
 
 #orientation-message p {
@@ -483,23 +483,6 @@ canvas {
     box-sizing: border-box;
 }
 
-#minigames-window {
-    right: 0;
-    transform: translateX(100%);
-}
-
-#minigames-window.open {
-    transform: translateX(0);
-}
-
-#cubic-shop-window {
-    left: 0;
-    transform: translateX(-100%);
-}
-
-#cubic-shop-window.open {
-    transform: translateX(0);
-}
 
 .window-corner {
     position: absolute;
@@ -559,37 +542,7 @@ canvas {
     white-space: nowrap;
 }
 
-#minigames-window .window-title-line.left {
-    flex-grow: 4;
-}
 
-#minigames-window .window-title-line.right {
-    flex-grow: 1;
-}
-
-#cubic-shop-window .window-title-line.left {
-    flex-grow: 1;
-}
-
-#cubic-shop-window .window-title-line.right {
-    flex-grow: 4;
-}
-
-#mobile-window-toggles {
-    position: absolute;
-    top: 20px;
-    left: 50%;
-    transform: translateX(-50%);
-    display: none;
-    gap: 15px;
-    z-index: 200;
-    pointer-events: none;
-}
-
-#mobile-window-toggles.active {
-    pointer-events: auto;
-    display: flex;
-}
 
 .mobile-window-button {
     padding: 10px 20px;
@@ -610,7 +563,7 @@ canvas {
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
-    width: 450px;
+    width: 480px;
     background-color: rgba(30, 30, 30, 0.9);
     border: 1px solid #555;
     z-index: 1500;
@@ -634,7 +587,7 @@ canvas {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    max-height: 70vh;
+    max-height: 80vh;
     overflow-y: auto;
 }
 
@@ -653,6 +606,35 @@ canvas {
 .setting-item select {
     flex-grow: 1;
     margin: 0 10px;
+    min-width: 0;
+}
+
+.setting-item label {
+    flex-basis: 42%;
+}
+
+.setting-item > span {
+    min-width: 62px;
+    text-align: right;
+}
+
+.settings-button {
+    background: rgba(70, 70, 70, 0.95);
+    color: white;
+    border: 1px solid #777;
+    padding: 4px 10px;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.85em;
+    cursor: pointer;
+    border-radius: 3px;
+}
+
+.settings-button:hover {
+    background: rgba(95, 95, 95, 0.95);
+}
+
+.settings-button:active {
+    background: rgba(50, 50, 50, 0.95);
 }
 
 @media (max-height: 768px) {

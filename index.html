@@ -54,33 +54,7 @@
         <div id="flying-sprite-display"></div>
     </div>
 
-    <div id="cubic-shop-window" class="ui-window">
-        <div class="window-corner top-left"></div>
-        <div class="window-corner top-right"></div>
-        <div class="window-corner bottom-left"></div>
-        <div class="window-corner bottom-right"></div>
-        <div class="window-content-area">
-            <div class="window-title-container">
-                <div class="window-title-line left"></div>
-                <span class="window-title-text">CUBIC Shop</span>
-                <div class="window-title-line right"></div>
-            </div>
-        </div>
-    </div>
 
-    <div id="minigames-window" class="ui-window">
-        <div class="window-corner top-left"></div>
-        <div class="window-corner top-right"></div>
-        <div class="window-corner bottom-left"></div>
-        <div class="window-corner bottom-right"></div>
-        <div class="window-content-area">
-            <div class="window-title-container">
-                <div class="window-title-line left"></div>
-                <span class="window-title-text">Minigames</span>
-                <div class="window-title-line right"></div>
-            </div>
-        </div>
-    </div>
 
     <div id="orientation-message">
         <img src="assests/images/Blanck_Canvas/Global_Sprites/rotate_device.webp"
@@ -94,10 +68,7 @@
 
     <div id="announcement-container"></div>
 
-    <div id="mobile-window-toggles">
-        <button id="minigames-toggle-button" class="mobile-window-button">Minigames</button>
-        <button id="shop-toggle-button" class="mobile-window-button">Shop</button>
-    </div>
+
 
     <div id="settings-window">
         <div class="window-header">Settings</div>
@@ -110,7 +81,7 @@
             <div class="setting-item">
                 <label for="pixel-ratio-slider">Pixel Ratio</label>
                 <input type="range" id="pixel-ratio-slider" min="0.5" max="2" step="0.1">
-                <span id="pixel-ratio-value">1.5</span>
+                <span id="pixel-ratio-value">2.00</span>
             </div>
             <div class="setting-item">
                 <label for="shadow-map-slider">Shadow Quality</label>
@@ -130,7 +101,7 @@
             <div class="setting-item">
                 <label for="exposure-slider">Exposure</label>
                 <input type="range" id="exposure-slider" min="0" max="2" step="0.1">
-                <span id="exposure-value">1.0</span>
+                <span id="exposure-value">0.8</span>
             </div>
             <div class="setting-item">
                 <label for="fog-toggle">Enable Fog</label>
@@ -142,78 +113,131 @@
                 <span id="fog-density-value">0.0</span>
             </div>
 
-            <div id="grid-settings-container">
-                <div class="settings-divider">Ground & Grid</div>
-                <div class="setting-item">
-                    <label for="grid-style-slider">Grid Style</label>
-                    <input type="range" id="grid-style-slider" min="0" max="1" step="0.01">
-                    <span id="grid-style-value">3D</span>
-                </div>
-                <div class="setting-item">
-                    <label for="texture-size-slider">Grid Cell Size</label>
-                    <input type="range" id="texture-size-slider" min="10" max="200" step="5">
-                    <span id="texture-size-value">20</span>
-                </div>
-                <div class="setting-item">
-                    <label for="grid-cross-length-slider">3D Cross Length</label>
-                    <input type="range" id="grid-cross-length-slider" min="1" max="20" step="0.5">
-                    <span id="grid-cross-length-value">8.0</span>
-                </div>
-                <div class="setting-item">
-                    <label for="grid-cross-width-slider">3D Cross Width</label>
-                    <input type="range" id="grid-cross-width-slider" min="0.1" max="5" step="0.1">
-                    <span id="grid-cross-width-value">1.0</span>
-                </div>
-                <div class="setting-item">
-                    <label for="grid-bar-width-slider">3D Bar Width</label>
-                    <input type="range" id="grid-bar-width-slider" min="0.1" max="2" step="0.1">
-                    <span id="grid-bar-width-value">0.5</span>
-                </div>
-            </div>
-
             <div class="settings-divider">Controls</div>
             <div class="setting-item">
                 <label for="mouse-sensitivity-slider">Mouse Sensitivity</label>
-                <input type="range" id="mouse-sensitivity-slider" min="0.001" max="0.01" step="0.0005">
-                <span id="mouse-sensitivity-value">0.002</span>
+                <input type="range" id="mouse-sensitivity-slider" min="0.0001" max="0.01" step="0.0001">
+                <span id="mouse-sensitivity-value">0.0025</span>
             </div>
-            <div id="movement-settings-container">
-                <div class="settings-divider">Movement Physics</div>
-                <div class="setting-item">
-                    <label for="pm-accel-slider">Ground Accel</label>
-                    <input type="range" id="pm-accel-slider" min="1" max="50" step="0.5">
-                    <span id="pm-accel-value">30.0</span>
-                </div>
-                <div class="setting-item">
-                    <label for="pm-air-accel-slider">Air Accel</label>
-                    <input type="range" id="pm-air-accel-slider" min="0.1" max="20" step="0.1">
-                    <span id="pm-air-accel-value">10.0</span>
-                </div>
-                <div class="setting-item">
-                    <label for="pm-friction-slider">Friction</label>
-                    <input type="range" id="pm-friction-slider" min="1" max="20" step="0.5">
-                    <span id="pm-friction-value">7.0</span>
-                </div>
-                <div class="setting-item">
-                    <label for="pm-gravity-slider">Gravity</label>
-                    <input type="range" id="pm-gravity-slider" min="5" max="80" step="1">
-                    <span id="pm-gravity-value">40</span>
-                </div>
-                <div class="setting-item">
-                    <label for="pm-jump-strength-slider">Jump Strength</label>
-                    <input type="range" id="pm-jump-strength-slider" min="1" max="40" step="0.5">
-                    <span id="pm-jump-strength-value">20.0</span>
-                </div>
-                <div class="setting-item">
-                    <label for="max-speed-slider">Max Speed</label>
-                    <input type="range" id="max-speed-slider" min="10" max="200" step="1">
-                    <span id="max-speed-value">100</span>
-                </div>
-                <div class="setting-item">
-                    <label for="noclip-speed-slider">NoClip Speed</label>
-                    <input type="range" id="noclip-speed-slider" min="10" max="500" step="10">
-                    <span id="noclip-speed-value">100</span>
-                </div>
+            <div class="setting-item">
+                <label for="invert-y-toggle">Invert Mouse Y</label>
+                <input type="checkbox" id="invert-y-toggle">
+            </div>
+            <div class="setting-item">
+                <label for="fov-slider">Field of View</label>
+                <input type="range" id="fov-slider" min="50" max="110" step="1">
+                <span id="fov-value">90</span>
+            </div>
+
+            <div class="settings-divider">Intro Animation</div>
+            <div class="setting-item">
+                <label for="intro-enabled-toggle">Play on Load</label>
+                <input type="checkbox" id="intro-enabled-toggle">
+            </div>
+            <div class="setting-item">
+                <label for="intro-duration-slider">Duration (s)</label>
+                <input type="range" id="intro-duration-slider" min="2" max="30" step="0.5">
+                <span id="intro-duration-value">5.0</span>
+            </div>
+            <div class="setting-item">
+                <label for="intro-exp-power-slider">Ease Power</label>
+                <input type="range" id="intro-exp-power-slider" min="1" max="40" step="0.5">
+                <span id="intro-exp-power-value">20.0</span>
+            </div>
+            <div class="setting-item">
+                <label for="intro-end-radius-slider">Wave Radius</label>
+                <input type="range" id="intro-end-radius-slider" min="100" max="3000" step="50">
+                <span id="intro-end-radius-value">1500</span>
+            </div>
+            <div class="setting-item">
+                <label for="intro-plus-start-slider">Plus Appear</label>
+                <input type="range" id="intro-plus-start-slider" min="0" max="0.06" step="0.001">
+                <span id="intro-plus-start-value">0.004</span>
+            </div>
+            <div class="setting-item">
+                <label for="intro-plus-grow-slider">Plus Grow</label>
+                <input type="range" id="intro-plus-grow-slider" min="0.005" max="0.3" step="0.005">
+                <span id="intro-plus-grow-value">0.025</span>
+            </div>
+            <div class="setting-item">
+                <label for="intro-line-start-slider">Line Delay</label>
+                <input type="range" id="intro-line-start-slider" min="0" max="0.06" step="0.001">
+                <span id="intro-line-start-value">0.006</span>
+            </div>
+            <div class="setting-item">
+                <label for="intro-line-grow-slider">Line Grow</label>
+                <input type="range" id="intro-line-grow-slider" min="0.01" max="0.3" step="0.005">
+                <span id="intro-line-grow-value">0.040</span>
+            </div>
+            <div class="setting-item">
+                <label for="intro-transition-start-slider">2D Fade Start</label>
+                <input type="range" id="intro-transition-start-slider" min="0" max="0.95" step="0.01">
+                <span id="intro-transition-start-value">0.65</span>
+            </div>
+            <div class="setting-item">
+                <label for="intro-transition-end-slider">2D Fade End</label>
+                <input type="range" id="intro-transition-end-slider" min="0.1" max="0.98" step="0.01">
+                <span id="intro-transition-end-value">0.95</span>
+            </div>
+
+            <div class="settings-divider">Sky Animation</div>
+            <div class="setting-item">
+                <label for="intro-sky-start-slider">Sky Scan Start</label>
+                <input type="range" id="intro-sky-start-slider" min="0.05" max="0.70" step="0.01">
+                <span id="intro-sky-start-value">0.30</span>
+            </div>
+            <div class="setting-item">
+                <label for="intro-sky-end-slider">Sky Scan End</label>
+                <input type="range" id="intro-sky-end-slider" min="0.50" max="0.98" step="0.01">
+                <span id="intro-sky-end-value">0.88</span>
+            </div>
+            <div class="setting-item">
+                <label for="intro-sky-duration-slider">Sky Duration</label>
+                <input type="range" id="intro-sky-duration-slider" min="0.25" max="3" step="0.05">
+                <span id="intro-sky-duration-value">2.50x</span>
+            </div>
+            <div class="setting-item">
+                <label for="intro-sky-ease-slider">Scan Ease</label>
+                <input type="range" id="intro-sky-ease-slider" min="1" max="3" step="0.1">
+                <span id="intro-sky-ease-value">1.6</span>
+            </div>
+            <div class="setting-item">
+                <label for="intro-sky-feather-slider">Scan Softness</label>
+                <input type="range" id="intro-sky-feather-slider" min="0.01" max="0.15" step="0.005">
+                <span id="intro-sky-feather-value">0.055</span>
+            </div>
+            <div class="setting-item">
+                <label for="intro-sky-tile-size-slider">Square Size</label>
+                <input type="range" id="intro-sky-tile-size-slider" min="0.75" max="2" step="0.25">
+                <span id="intro-sky-tile-size-value">1.00</span>
+            </div>
+            <div class="setting-item">
+                <label for="intro-sky-float-slider">Square Float Distance</label>
+                <input type="range" id="intro-sky-float-slider" min="0.02" max="0.35" step="0.01">
+                <span id="intro-sky-float-value">0.13</span>
+            </div>
+            <div class="setting-item">
+                <label for="intro-sky-wave-slider">Row Wave</label>
+                <input type="range" id="intro-sky-wave-slider" min="0" max="1" step="0.05">
+                <span id="intro-sky-wave-value">0.60</span>
+            </div>
+            <div class="setting-item">
+                <label for="intro-reset-defaults-btn">Animation Presets</label>
+                <span><button type="button" id="intro-reset-defaults-btn" class="settings-button">Reset Defaults</button></span>
+            </div>
+            <div class="setting-item">
+                <label for="replay-intro-btn">Replay Intro</label>
+                <span><button type="button" id="replay-intro-btn" class="settings-button">Play Animation</button></span>
+            </div>
+
+            <div class="settings-divider">System</div>
+            <div class="setting-item">
+                <label for="dev-mode-toggle">Dev Mode</label>
+                <input type="checkbox" id="dev-mode-toggle">
+            </div>
+            <div class="setting-item">
+                <label for="reset-settings-btn">Saved Data</label>
+                <span><button type="button" id="reset-settings-btn" class="settings-button">Reset Settings</button></span>
             </div>
         </div>
     </div>
@@ -224,18 +248,80 @@
     <script src="core/Movement_System.js"></script>
     <script src="core/UI_System.js"></script>
     <script>
-        // Surface startup errors visibly (helps when opened as file:// with DevTools closed)
-        window.addEventListener('error', function (e) {
-            console.error('Blank Canvas error:', e.message, e.filename, e.lineno);
+        // Global error reporting (also routed through announcements when Dev Mode is on)
+        window.reportError = function (message, source, lineno, colno, error) {
+            const src = source ? String(source).split('/').pop() : '';
+            const loc = (src || lineno) ? ` (${src}${lineno ? ':' + lineno : ''}${colno ? ':' + colno : ''})` : '';
+            const msg = (message && message.message) ? message.message : String(message || 'Unknown error');
+            const full = msg + loc;
+
+            // Dedupe identical/overlapping reports fired from multiple handlers
+            const core = full.replace(/^(?:Unhandled promise rejection|Uncaught \(in promise\)|Loop Error|Error):?\s*/i, '').trim();
+            window.__recentErrorReports = window.__recentErrorReports || [];
+            const now = Date.now();
+            window.__recentErrorReports = window.__recentErrorReports.filter((r) => now - r.t < 2000);
+            if (window.__recentErrorReports.some((r) =>
+                r.msg === core || (core.length > 8 && (r.msg.includes(core) || core.includes(r.msg)))
+            )) return;
+            window.__recentErrorReports.push({ t: now, msg: core });
+
+            window.__inReportError = true;
+            try {
+                console.error('Blank Canvas error:', full, error || message || '');
+            } finally {
+                window.__inReportError = false;
+            }
+
+            // Always show the warning text so errors are visible even without devtools.
             const el = document.getElementById('warning-text');
             if (el) {
                 el.style.opacity = 1;
                 el.style.background = 'rgba(120,0,0,0.85)';
                 el.style.padding = '10px 14px';
                 el.style.zIndex = '99999';
-                el.textContent = 'Error: ' + (e && e.message ? e.message : e);
+                el.textContent = 'Error: ' + msg;
             }
+
+            // When dev mode is on, every error goes through the announcement system.
+            if (window.isDevMode && typeof window.createAnnouncement === 'function') {
+                window.createAnnouncement('Error: ' + full, "assests/images/Blanck_Canvas/Global_Sprites/Error.webp");
+            } else {
+                // Queue for when UI/announcements become available (e.g. startup errors before initUI)
+                window.__pendingErrorAnnouncements = window.__pendingErrorAnnouncements || [];
+                window.__pendingErrorAnnouncements.push(full);
+            }
+        };
+
+        window.addEventListener('error', function (e) {
+            const msg = e && e.message ? e.message : String(e);
+            const src = e && e.filename ? e.filename : '';
+            const line = e && e.lineno ? e.lineno : 0;
+            const col = e && e.colno ? e.colno : 0;
+            window.reportError(msg, src, line, col, e && e.error ? e.error : e);
         });
+
+        window.addEventListener('unhandledrejection', function (e) {
+            const reason = e && e.reason ? e.reason : e;
+            const msg = (reason && reason.message) ? reason.message : String(reason);
+            window.reportError('Unhandled promise rejection: ' + msg, '', 0, 0, reason);
+        });
+
+        // Route any console.error(...) through the announcement system too (dev mode on).
+        (function () {
+            const nativeConsoleError = console.error.bind(console);
+            console.error = function () {
+                const args = Array.prototype.slice.call(arguments);
+                nativeConsoleError.apply(console, args);
+                if (window.__inReportError || !window.reportError) return;
+                const text = args.map((a) => {
+                    if (a instanceof Error) return a.message;
+                    if (typeof a === 'string') return a;
+                    try { return JSON.stringify(a); } catch (_) { return String(a); }
+                }).join(' ');
+                const err = args.find((a) => a instanceof Error);
+                window.reportError(text, '', 0, 0, err);
+            };
+        })();
 
         const clock = new THREE.Clock();
 
@@ -244,7 +330,7 @@
         let lastFpsUpdateTime = 0;
         const fpsUpdateInterval = 100;
         window.isLoadingScreenVisible = true;
-        window.isDevMode = false;
+        if (typeof window.isDevMode === 'undefined') window.isDevMode = false;
 
         // --- Entry Point ---
         window.onload = function () {
@@ -257,6 +343,15 @@
             // 3. Initialize UI (UI_System.js)
             initUI();
 
+            // Apply persisted dev mode (saved setting) and flush any queued startup errors
+            if (window.setDevMode) window.setDevMode(window.isDevMode, false);
+            if (window.isDevMode && window.__pendingErrorAnnouncements && window.__pendingErrorAnnouncements.length && window.createAnnouncement) {
+                window.__pendingErrorAnnouncements.forEach((msg) => {
+                    window.createAnnouncement('Error: ' + msg, "assests/images/Blanck_Canvas/Global_Sprites/Error.webp");
+                });
+                window.__pendingErrorAnnouncements.length = 0;
+            }
+
             // 4. Initialize Input Listeners (Input_System.js)
             setupInputListeners();
 
@@ -267,7 +362,20 @@
             document.getElementById('loading-screen').style.display = 'flex';
             if (window.updateInstructions) window.updateInstructions();
 
-            // 7. Start Loop
+            // 7. Start intro animation when the player enters the game
+            window.introHasPlayed = false;
+            window.startIntroOnEnter = function () {
+                if (window.introHasPlayed) return;
+                window.introHasPlayed = true;
+                if (!window.gameSettings.playIntroOnLoad) {
+                    // Intro disabled: reveal the persistent HDRI sky now that the player entered
+                    if (window.setSkyBackgroundMode) window.setSkyBackgroundMode('full');
+                    return;
+                }
+                if (window.startIntroAnimation) window.startIntroAnimation();
+            };
+
+            // 8. Start Loop
             animate();
         };
 
@@ -292,8 +400,13 @@
                     if (window.isDevMode && window.updateFPSGraph) window.updateFPSGraph(fps);
                 }
 
-                // 1. Visuals Update (Grid fade, etc)
-                if (typeof updateGridTransition === 'function') updateGridTransition(window.gameSettings);
+                // 1. Visuals Update (Grid fade, intro wave, etc)
+                if (window.isIntroAnimationPlaying && window.updateIntroAnimation) window.updateIntroAnimation(deltaTime);
+                else {
+                    if (typeof updateGridTransition === 'function') updateGridTransition(window.gameSettings);
+                    // Keep the persistent raw-equirect sky dome centered on the camera
+                    if (window.updateSkyBackground) window.updateSkyBackground();
+                }
 
                 // 2. Movement & Physics Update (Movement_System.js)
                 if (window.handleBoundaryEffects) window.handleBoundaryEffects();
@@ -309,9 +422,10 @@
                 }
 
             } catch (error) {
-                console.error("Caught in animate loop:", error);
-                if (window.createAnnouncement) {
-                    window.createAnnouncement(`Loop Error: ${error.message}`, "assests/images/Blanck_Canvas/Global_Sprites/Error.webp");
+                if (window.reportError) {
+                    window.reportError(`Loop Error: ${error && error.message ? error.message : error}`, 'animate()', 0, 0, error);
+                } else {
+                    console.error("Caught in animate loop:", error);
                 }
                 // stop the loop on first fatal error to avoid spamming
                 throw error;

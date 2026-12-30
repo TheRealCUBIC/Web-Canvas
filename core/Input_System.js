@@ -26,25 +26,32 @@ window.setupInputListeners = function () {
     document.addEventListener('mousemove', onDocumentMouseMove);
     document.addEventListener('keydown', onKeyDown);
     document.addEventListener('keyup', onKeyUp);
+    // Capture-phase suppression: block browser shortcuts while the game has focus.
+    window.addEventListener('keydown', suppressBrowserShortcuts, true);
+    window.addEventListener('keyup', suppressBrowserShortcuts, true);
+    window.addEventListener('keypress', suppressBrowserShortcuts, true);
+    document.addEventListener('contextmenu', (e) => { if (window.isGameFocused && window.isGameFocused()) e.preventDefault(); });
     document.body.addEventListener('click', handleDocumentClick);
     document.addEventListener('pointerlockchange', onPointerLockChange);
-    document.addEventListener('pointerlockerror', (e) => console.error('Pointer Lock Error:', e));
+    // Denied pointer lock (e.g. no fresh user gesture) is expected; handle quietly.
+    document.addEventListener('pointerlockerror', () => { });
 
     // Mobile / Touch
     if (window.isMobileDevice()) {
         document.addEventListener('touchstart', onDocumentTouchStart, { passive: false });
         document.addEventListener('touchmove', onDocumentTouchMove, { passive: false });
         document.addEventListener('touchend', onDocumentTouchEnd, { passive: false });
-
-        window.addEventListener('orientationchange', window.checkOrientation);
-        window.addEventListener('resize', window.checkOrientation); // Check orientation on resize too
-
-        // Fullscreen API changes
-        document.addEventListener('fullscreenchange', handleFullscreenChange);
-        document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
-        document.addEventListener('mozFullscreenChange', handleFullscreenChange);
-        document.addEventListener('MSFullscreenChange', handleFullscreenChange);
     }
+
+    // Orientation checks on all platforms (covers real devices, emulation, narrow windows)
+    window.addEventListener('orientationchange', window.checkOrientation);
+    window.addEventListener('resize', window.checkOrientation);
+
+    // Fullscreen API changes (all platforms)
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+    document.addEventListener('mozfullscreenchange', handleFullscreenChange);
+    document.addEventListener('MSFullscreenChange', handleFullscreenChange);
 
     // Window Resize (General)
     window.addEventListener('resize', onWindowResize, false);
@@ -75,6 +82,98 @@ window.isGamepadConnected = function () {
     return false;
 };
 
+window.isFullscreenActive = function () {
+    return !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement);
+};
+
+window.isGameFocused = function () {
+    // "Focused in game" = pointer locked to the game canvas (and we also force fullscreen).
+    return !!(window.isPointerLocked || (window.isFullscreenActive() && !window.isMobileDevice()));
+};
+
+window.requestGameFullscreen = function () {
+    if (window.isFullscreenActive()) return Promise.resolve();
+    const element = document.documentElement || document.body;
+    try {
+        let p;
+        if (element.requestFullscreen) p = element.requestFullscreen();
+        else if (element.webkitRequestFullscreen) p = element.webkitRequestFullscreen();
+        else if (element.mozRequestFullScreen) p = element.mozRequestFullScreen();
+        else if (element.msRequestFullscreen) p = element.msRequestFullscreen();
+        if (p && typeof p.catch === 'function') return p.catch((e) => console.warn('Fullscreen request failed:', e));
+        return Promise.resolve();
+    } catch (e) {
+        console.warn('Fullscreen request failed:', e);
+        return Promise.resolve();
+    }
+};
+
+window.exitGameFullscreen = function () {
+    if (!window.isFullscreenActive()) return Promise.resolve();
+    try {
+        let p;
+        if (document.exitFullscreen) p = document.exitFullscreen();
+        else if (document.webkitExitFullscreen) p = document.webkitExitFullscreen();
+        else if (document.mozCancelFullScreen) p = document.mozCancelFullScreen();
+        else if (document.msExitFullscreen) p = document.msExitFullscreen();
+        if (p && typeof p.catch === 'function') return p.catch((e) => console.warn('Exit fullscreen failed:', e));
+        return Promise.resolve();
+    } catch (e) {
+        console.warn('Exit fullscreen failed:', e);
+        return Promise.resolve();
+    }
+};
+
+window.requestGamePointerLock = function () {
+    if (window.isPointerLocked || window.isMobileDevice()) return Promise.resolve();
+    const canvas = window.renderer && window.renderer.domElement;
+    if (!canvas || typeof canvas.requestPointerLock !== 'function') return Promise.resolve();
+    try {
+        // Modern browsers return a Promise here; an unhandled rejection (e.g. no fresh
+        // user gesture) would surface as an uncaught error. Swallow expected denials.
+        const p = canvas.requestPointerLock();
+        if (p && typeof p.catch === 'function') return p.catch(() => null);
+        return Promise.resolve();
+    } catch (e) {
+        return Promise.resolve();
+    }
+};
+
+window.exitGamePointerLock = function () {
+    if (!window.isPointerLocked || typeof document.exitPointerLock !== 'function') return Promise.resolve();
+    try {
+        const p = document.exitPointerLock();
+        if (p && typeof p.catch === 'function') return p.catch(() => null);
+        return Promise.resolve();
+    } catch (e) {
+        return Promise.resolve();
+    }
+};
+
+function isTypingTarget(target) {
+    return !!(target && (
+        target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.isContentEditable
+    ));
+}
+
+function suppressBrowserShortcuts(event) {
+    // Only suppress when the game is focused (fullscreen/pointer-locked gameplay).
+    if (!window.isGameFocused || !window.isGameFocused()) return;
+
+    // F11 is the only way in/out of focus (browser handles it). Don't interfere.
+    if (event.code === 'F11' || event.key === 'F11') return;
+
+    // When typing in an actual UI field, don't nuke basic editing keys.
+    if (isTypingTarget(event.target)) return;
+
+    // Prevent browser defaults (Ctrl+W close tab, Ctrl+S save, space scroll, etc.)
+    // Do NOT stop propagation so our game handlers still receive the event.
+    event.preventDefault();
+}
+
 function notifyInputTypeChange(type, announcementText, announcementIcon) {
     const currentTime = performance.now();
     if (window.currentInputType !== type && (currentTime - lastInputTypeChangeTime > inputSwitchCooldown)) {
@@ -96,16 +195,19 @@ window.checkOrientation = function () {
     const orientationMessage = document.getElementById('orientation-message');
     const gameElementsWrapper = document.getElementById('game-elements-wrapper');
 
-    if (window.isMobileDevice()) {
-        if (window.innerHeight > window.innerWidth) {
-            window.isLandscape = false;
-            if (orientationMessage) orientationMessage.style.display = 'flex';
-            if (gameElementsWrapper) gameElementsWrapper.style.display = 'none';
-        } else {
-            window.isLandscape = true;
-            if (orientationMessage) orientationMessage.style.display = 'none';
-            if (gameElementsWrapper) gameElementsWrapper.style.display = 'contents';
+    const isPortraitCapable = window.isMobileDevice() ||
+        (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+        window.innerWidth <= 600;
+    const isPortrait = window.innerHeight > window.innerWidth;
+
+    if (isPortraitCapable && isPortrait) {
+        window.isLandscape = false;
+        if (orientationMessage) {
+            orientationMessage.style.display = 'flex';
+            orientationMessage.style.position = 'fixed';
+            orientationMessage.style.zIndex = '10000';
         }
+        if (gameElementsWrapper) gameElementsWrapper.style.display = 'none';
     } else {
         window.isLandscape = true;
         if (orientationMessage) orientationMessage.style.display = 'none';
@@ -131,9 +233,15 @@ function onWindowResize() {
 }
 
 function handleFullscreenChange() {
+    // If the user exits fullscreen (F11/ESC at browser level), also release pointer lock
+    // so focus is truly "out" of the game.
+    if (!window.isFullscreenActive() && window.isPointerLocked) {
+        window.exitGamePointerLock();
+    }
     if (window.updateMobileControlsVisibility) {
         window.updateMobileControlsVisibility();
     }
+    if (window.updateCursorVisibility) window.updateCursorVisibility();
 }
 
 // --- Event Handlers ---
@@ -159,16 +267,11 @@ function onDocumentMouseMove(event) {
 
 function onDocumentTouchStart(event) {
     const joystickContainer = document.getElementById('joystick-container');
-    const mobileWindowToggles = document.getElementById('mobile-window-toggles');
     const loadingScreen = document.getElementById('loading-screen');
 
-    // Auto-fullscreen on first touch in landscape
-    if (window.isMobileDevice() && !document.fullscreenElement && window.isLandscape) {
-        const element = document.body;
-        try {
-            if (element.requestFullscreen) element.requestFullscreen();
-            else if (element.webkitRequestFullscreen) element.webkitRequestFullscreen();
-        } catch (e) { console.error("Error requesting fullscreen:", e); }
+    // Auto-fullscreen on first touch in landscape (catch rejected permissions promises)
+    if (window.isMobileDevice() && !window.isFullscreenActive() && window.isLandscape) {
+        if (window.requestGameFullscreen) window.requestGameFullscreen();
     }
 
     // Dismiss loading screen on touch
@@ -178,6 +281,7 @@ function onDocumentTouchStart(event) {
             loadingScreen.style.pointerEvents = 'none';
         }
         hasMobileInteractionStarted = true;
+        if (window.startIntroOnEnter) window.startIntroOnEnter();
     }
 
     // Handle Camera Touch Logic
@@ -187,10 +291,9 @@ function onDocumentTouchStart(event) {
             // Ignore touches on UI elements
             const isJoystick = joystickContainer && joystickContainer.contains(touch.target);
             const isButton = touch.target.classList.contains('action-button');
-            const isToggle = mobileWindowToggles && mobileWindowToggles.contains(touch.target);
             const isFps = touch.target.id === 'fps-counter';
 
-            if (!isJoystick && !isButton && !isToggle && !isFps) {
+            if (!isJoystick && !isButton && !isFps) {
                 touchCameraActive = true;
                 lastTouchX = touch.clientX;
                 lastTouchY = touch.clientY;
@@ -238,28 +341,21 @@ function onDocumentTouchEnd(event) {
 }
 
 function handleDocumentClick(event) {
-    const minigamesWindow = document.getElementById('minigames-window');
-    const cubicShopWindow = document.getElementById('cubic-shop-window');
     const settingsWindow = document.getElementById('settings-window');
-    const mobileWindowToggles = document.getElementById('mobile-window-toggles');
 
     // Safety checks in case elements aren't loaded yet
-    if (!minigamesWindow || !cubicShopWindow || !settingsWindow || !mobileWindowToggles) return;
+    if (!settingsWindow) return;
 
-    const clickedInsideMinigames = minigamesWindow.contains(event.target);
-    const clickedInsideCubicShop = cubicShopWindow.contains(event.target);
     const clickedInsideSettings = settingsWindow.contains(event.target);
-    const clickedInsideMobileToggles = mobileWindowToggles.contains(event.target);
 
-    // Close windows if clicked outside, or lock pointer
-    if (!clickedInsideMinigames && !clickedInsideCubicShop && !clickedInsideSettings && !clickedInsideMobileToggles) {
-        if (window.isMinigamesOpen && window.toggleMinigamesWindow) window.toggleMinigamesWindow();
-        if (window.isCubicShopOpen && window.toggleCubicShopWindow) window.toggleCubicShopWindow();
-
+    // Lock pointer + fullscreen when clicking into the game (and not on the settings window)
+    if (!clickedInsideSettings) {
         if (!window.isPointerLocked && !window.isMobileDevice() && settingsWindow.style.display !== 'block') {
-            try {
-                if (window.renderer && window.renderer.domElement) window.renderer.domElement.requestPointerLock();
-            } catch (e) { console.error("Error requesting pointer lock:", e); }
+            // Always enter fullscreen when focusing into the game (F11 is the only way out).
+            // Request pointer lock first while the click gesture is fresh, then fullscreen.
+            if (window.requestGamePointerLock) window.requestGamePointerLock();
+            if (window.requestGameFullscreen) window.requestGameFullscreen();
+            if (window.startIntroOnEnter) window.startIntroOnEnter();
         }
     }
 }
@@ -267,9 +363,19 @@ function handleDocumentClick(event) {
 function onKeyDown(event) {
     if (!window.isLandscape) return;
 
+    // While focused in-game (fullscreen/pointer lock), ignore browser inputs.
+    // F11 is the only in/out-of-focus control and is left to the browser.
+    const gameFocused = window.isGameFocused && window.isGameFocused();
+    const typing = isTypingTarget(event.target);
+    if (gameFocused && !typing && event.code !== 'F11' && event.key !== 'F11') {
+        // Let Escape reach the browser so it can exit fullscreen (F11 also works).
+        if (event.code !== 'Escape') event.preventDefault();
+    }
+
+    // Don't capture game controls while typing in an actual input field.
+    if (typing) return;
+
     // UI Toggles
-    if (event.code === 'KeyE' && window.toggleMinigamesWindow) { window.toggleMinigamesWindow(); return; }
-    if (event.code === 'KeyQ' && window.toggleCubicShopWindow) { window.toggleCubicShopWindow(); return; }
     if (event.code === 'KeyM' && window.toggleSettingsWindow) { window.toggleSettingsWindow(); return; }
 
     // Dev Tools
@@ -283,21 +389,29 @@ function onKeyDown(event) {
     notifyInputTypeChange('keyboard');
 
     if (event.code === 'Escape') {
+        // In fullscreen game-focus mode, F11 is the intended in/out control.
+        // (Browsers may still exit fullscreen on Esc themselves; fullscreenchange will sync state.)
+        if (window.isFullscreenActive && window.isFullscreenActive()) {
+            return;
+        }
         const loadingScreen = document.getElementById('loading-screen');
         const settingsWindow = document.getElementById('settings-window');
-        document.exitPointerLock();
+        window.exitGamePointerLock();
         if (loadingScreen) {
             loadingScreen.style.opacity = '1';
             loadingScreen.style.pointerEvents = 'auto';
         }
-        if (window.isMinigamesOpen && window.toggleMinigamesWindow) window.toggleMinigamesWindow();
-        if (window.isCubicShopOpen && window.toggleCubicShopWindow) window.toggleCubicShopWindow();
         if (settingsWindow && settingsWindow.style.display === 'block' && window.toggleSettingsWindow) window.toggleSettingsWindow();
     }
 }
 
 function onKeyUp(event) {
     if (!window.isLandscape) return;
+    const gameFocused = window.isGameFocused && window.isGameFocused();
+    if (gameFocused && event.code !== 'F11' && event.key !== 'F11') {
+        if (event.code !== 'Escape') event.preventDefault();
+    }
+    if (isTypingTarget(event.target)) return;
     window.keysPressed[event.code] = false;
     if (!window.isMobileDevice()) {
         if (event.code === 'ShiftLeft') window.keysPressed['ShiftLeft'] = false;
@@ -308,7 +422,7 @@ function onKeyUp(event) {
 function onPointerLockChange() {
     const loadingScreen = document.getElementById('loading-screen');
     const settingsWindow = document.getElementById('settings-window');
-    const anyWindowOpen = window.isMinigamesOpen || window.isCubicShopOpen || (settingsWindow && settingsWindow.style.display === 'block');
+    const anyWindowOpen = settingsWindow && settingsWindow.style.display === 'block';
 
     if (document.pointerLockElement === window.renderer.domElement) {
         window.isPointerLocked = true;
