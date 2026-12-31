@@ -73,6 +73,7 @@
     <script src="core/Movement_System.js"></script>
     <script src="core/UI_System.js"></script>
     <script src="core/Intro_System.js"></script>
+    <script src="core/Intro_Tuner.js"></script>
     <script>
         // Global error reporting (also routed through announcements when Dev Mode is on)
         window.reportError = function (message, source, lineno, colno, error) {
@@ -174,6 +175,9 @@
         window.onload = function () {
             // 1. Load Settings (Settings_System.js)
             window.loadSettings();
+
+            // 1b. Temporary Intro Tuner (floating dev panel; loads camera overrides before the intro).
+            if (window.initIntroTuner) window.initIntroTuner();
 
             // 2. Initialize Visuals (Visual_Engine.js)
             initVisuals(window.gameSettings);

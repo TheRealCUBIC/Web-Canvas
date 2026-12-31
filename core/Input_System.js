@@ -313,7 +313,7 @@ function onDocumentTouchStart(event) {
             const target = touch.target;
             // Ignore touches on UI elements (menu/buttons/joystick/FPS)
             const isJoystick = joystickContainer && joystickContainer.contains(target);
-            const isButton = !!(target && target.closest && target.closest('.action-button, #intro-menu, button, a'));
+            const isButton = !!(target && target.closest && target.closest('.action-button, #intro-menu, #intro-tuner, #intro-tuner-toggle, button, a, input, label, select, textarea'));
             const isFps = !!(target && target.id === 'fps-counter');
 
             if (!isJoystick && !isButton && !isFps) {

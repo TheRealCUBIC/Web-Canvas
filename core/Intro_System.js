@@ -5,27 +5,30 @@
 */
 
 (function () {
-    // Camera intro: starts directly above the origin looking straight down, then spirals
-    // outward around the vertical beam at (0, 0) while panning up 90 degrees to level.
-    const INTRO_CAMERA = Object.freeze({
+    // Camera intro: starts directly above the origin looking straight down. It holds that
+    // pose while the first ground plus expands, then spirals outward around the vertical
+    // beam at (0, 0) while panning up 90 degrees to level.
+    // Kept mutable so the temporary Intro Tuner can adjust it live.
+    const INTRO_CAMERA = {
         startY: 5.0,                 // Starting height above the ground
-        endY: 25.0,                  // Further up from 10 to 25
-        endRadius: 80.0,             // Previous 30, then 50 farther from the middle
+        endY: 25.0,                  // Final height
+        endRadius: 80.0,             // Final distance from the middle
         startAngle: Math.PI / 2,     // Matches the top-down initial orientation at radius 0
-        angularSpeed: (Math.PI * 2) / 12, // Clockwise, 2x slower spin (one turn every 12 seconds)
-        moveSpeedMultiplier: 1.5,    // Outward travel + pan up happen ~1.5x faster
-        panUpAngle: Math.PI / 2,     // Pitches from straight down (-90 deg) up 90 deg to level (0 deg)
-        groundStartDelay: 1.5,       // Camera starts this many seconds before the ground/sky reveal
+        spinPeriod: 24.0,            // Seconds per clockwise revolution (slower, calmer orbit)
+        moveSpeedMultiplier: 1.5,    // Outward travel + pan up relative to intro animation duration
+        panUpAngle: Math.PI / 2,     // Pans up 90 degrees from straight down (-90) to level (0)
+        cameraStartDelay: 0.5,       // Hold the top-down start pose while the first plus expands
+        groundStartDelay: 0.0,       // Ground/sky reveal starts immediately by default
         menuRevealProgress: 0.5,     // Logo/buttons appear halfway through the intro
         enterDuration: 1.35          // Smooth orbit -> player camera transition
-    });
+    };
     window.INTRO_CAMERA = INTRO_CAMERA;
 
     const sequence = {
         phase: 'idle', // idle | intro | menu | entering | paused | done
         elapsed: 0,
         duration: 0,
-        moveDuration: 0,
+        baseDuration: 0,
         groundDelay: 0,
         groundStarted: true,
         menuShown: false,
@@ -72,21 +75,27 @@
         if (window.isNoClipActive) window.isNoClipActive = false;
     }
 
-    // Orbit pose for a given elapsed time. Radius/height/pan ease over the faster travel
-    // duration, while the clockwise spin keeps running at a constant angular speed (even
-    // while the menu waits for a click). Yaw tracks the beam at the origin; pitch pans up
-    // by exactly 90 degrees from straight down (-90 deg) to level (0 deg).
+    // Orbit pose for a given elapsed time. The camera first holds its top-down start pose
+    // for cameraStartDelay so the first ground plus is clearly visible, then radius/height/
+    // pan ease over the faster travel duration while the clockwise spin runs at a constant
+    // angular speed (even while the menu waits for a click). Yaw tracks the beam at the
+    // origin; pitch pans up from straight down by panUpAngle degrees.
     function applyOrbitPose(elapsed) {
         const cam = window.camera;
         if (!cam) return;
-        const duration = sequence.moveDuration || sequence.duration;
-        const progress = duration > 0 ? clamp01(elapsed / duration) : 1;
+        const delay = Math.max(0, Number(INTRO_CAMERA.cameraStartDelay) || 0);
+        const t = Math.max(0, elapsed - delay);
+        const baseDuration = Math.max(0.1, sequence.baseDuration || sequence.duration || 1);
+        const speedMultiplier = Math.max(0.05, Number(INTRO_CAMERA.moveSpeedMultiplier) || 1.5);
+        const moveDuration = Math.max(0.1, baseDuration / speedMultiplier);
+        const progress = clamp01(t / moveDuration);
         const travel = smoothstep01(progress);
         const radius = INTRO_CAMERA.endRadius * travel;
         const height = INTRO_CAMERA.startY + (INTRO_CAMERA.endY - INTRO_CAMERA.startY) * travel;
-        const angle = INTRO_CAMERA.startAngle + INTRO_CAMERA.angularSpeed * elapsed;
+        const spinPeriod = Math.max(0.1, Number(INTRO_CAMERA.spinPeriod) || 24);
+        const angle = INTRO_CAMERA.startAngle + ((Math.PI * 2) / spinPeriod) * t;
         const yaw = Math.PI / 2 - angle; // Faces the vertical beam at the origin
-        const pitch = -INTRO_CAMERA.panUpAngle * (1 - travel);
+        const pitch = -Math.PI / 2 + INTRO_CAMERA.panUpAngle * travel;
 
         cam.position.set(
             Math.cos(angle) * radius,
@@ -109,7 +118,7 @@
         sequence.phase = 'intro';
         sequence.elapsed = 0;
         sequence.duration = 0;
-        sequence.moveDuration = 0;
+        sequence.baseDuration = 0;
         sequence.groundDelay = 0;
         sequence.groundStarted = true;
         sequence.menuShown = false;
@@ -124,26 +133,31 @@
 
         const playIntro = !window.gameSettings || window.gameSettings.playIntroOnLoad !== false;
         if (playIntro && window.startIntroAnimation) {
-            // Run the existing settings-driven grid wave + sky reveal after a camera-only
-            // lead-in: the camera starts first while the ground and sky hold their blank
-            // starting state, then the rest of the intro unfolds.
+            // Ground wave + sky reveal start immediately so the first plus expands while
+            // the camera is still holding its top-down start pose. The camera begins its
+            // outward/up/pan/spin motion after cameraStartDelay.
             window.startIntroAnimation();
             const introState = window.__introState;
             const animDuration = Math.max(1, introState && introState.duration ? introState.duration : 5);
-            sequence.groundDelay = INTRO_CAMERA.groundStartDelay;
-            sequence.groundStarted = false;
-            sequence.duration = animDuration + sequence.groundDelay;
-            sequence.moveDuration = Math.max(0.1, animDuration / INTRO_CAMERA.moveSpeedMultiplier);
-            if (introState) introState.active = false;
+            const groundDelay = Math.max(0, Number(INTRO_CAMERA.groundStartDelay) || 0);
+            sequence.baseDuration = animDuration;
+            sequence.groundDelay = groundDelay;
+            sequence.duration = animDuration + groundDelay;
+            if (groundDelay > 0) {
+                sequence.groundStarted = false;
+                if (introState) introState.active = false;
+            }
         } else {
             // Wave/sky intro disabled in settings: skip that reveal but keep the camera
             // orbit/title intro and show the full sky immediately.
+            if (window.__introState) window.__introState.active = false;
+            window.isIntroAnimationPlaying = false;
             if (window.setSkyBackgroundMode) window.setSkyBackgroundMode('full');
             const base = window.gameSettings && window.gameSettings.introAnimation
                 ? Number(window.gameSettings.introAnimation.duration)
                 : 5;
-            sequence.duration = Math.max(1, isFinite(base) ? base : 5);
-            sequence.moveDuration = Math.max(0.1, sequence.duration / INTRO_CAMERA.moveSpeedMultiplier);
+            sequence.baseDuration = Math.max(1, isFinite(base) ? base : 5);
+            sequence.duration = sequence.baseDuration;
         }
         applyOrbitPose(0);
 
@@ -151,6 +165,17 @@
     }
 
     window.startIntroSequence = beginSequence;
+
+    // Replays the whole intro from the start (used by the temporary Intro Tuner).
+    window.restartIntroSequence = function () {
+        if (!window.isLandscape) return;
+        if (!window.isGameBooted && sequence.phase === 'idle') return;
+        sequence.phase = 'idle';
+        sequence.elapsed = 0;
+        sequence.enter = null;
+        window.isIntroSequenceActive = false;
+        beginSequence();
+    };
 
     // Called once preload tasks have finished and whenever orientation becomes landscape.
     window.tryStartIntroSequence = function () {
@@ -165,8 +190,7 @@
         if (sequence.phase === 'intro' || sequence.phase === 'menu') {
             sequence.elapsed += dt;
 
-            // The camera gets a head start: hold the ground/sky reveal at its blank
-            // starting state until the lead-in finishes, then let it play.
+            // Optional ground/sky reveal delay (0 by default; tunable in the Intro Tuner).
             if (!sequence.groundStarted && sequence.elapsed >= sequence.groundDelay) {
                 sequence.groundStarted = true;
                 if (window.__introState) window.__introState.active = true;

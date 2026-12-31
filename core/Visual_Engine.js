@@ -1223,26 +1223,12 @@ function createIntroSkySystem(settings) {
     window.__introSkyRevealAttr = revealAttr;
 }
 
-function resetIntroSkyWave(state) {
+// Precompute exactly when the wavy front crosses each tile's row at its azimuth,
+// so the line of tiles animates along the same wave crest shown on the dome.
+// Uses the existing random wave shape so live tuning does not reshuffle the sky.
+function computeIntroSkyWaveSchedule(state) {
     const tiles = window.__introSkyTiles;
-    if (!tiles) return;
-    state.skyScanPhase = Math.random() * Math.PI * 2;
-    state.skyWaveFreq = 2 + Math.floor(Math.random() * 3); // integer 2..4 keeps the azimuth seamless
-    state.skyWaveSpeed = (Math.random() < 0.5 ? -1 : 1) * (6 + Math.random() * 6);
-    state.skyRowWaves = [];
-    for (let r = 0; r < INTRO_SKY.rows; r++) {
-        state.skyRowWaves.push({
-            phase: Math.random() * Math.PI * 2,
-            freq: 1 + Math.random() * 2.5,
-            weight: 0.55 + Math.random() * 0.45
-        });
-    }
-    state.skyTileJitter = tiles.map(() => Math.random());
-    // Per-tile variation multiplier for skyFloat (fraction of dome radius in front of destination)
-    state.skyTileDist = tiles.map(() => 0.77 + Math.random() * 0.54);
-
-    // Precompute exactly when the wavy front crosses each tile's row at its azimuth,
-    // so the line of tiles animates along the same wave crest shown on the dome.
+    if (!tiles || !state || !state.skyRowWaves || !state.skyRowWaves.length) return;
     const cols = INTRO_SKY.cols;
     const rows = INTRO_SKY.rows;
     const n = INTRO_SKY.arrivalSamples;
@@ -1277,6 +1263,34 @@ function resetIntroSkyWave(state) {
     state.skyTileDelay = delays;
     state.skyTileDur = durations;
 }
+
+function resetIntroSkyWave(state) {
+    const tiles = window.__introSkyTiles;
+    if (!tiles) return;
+    state.skyScanPhase = Math.random() * Math.PI * 2;
+    state.skyWaveFreq = 2 + Math.floor(Math.random() * 3); // integer 2..4 keeps the azimuth seamless
+    state.skyWaveSpeed = (Math.random() < 0.5 ? -1 : 1) * (6 + Math.random() * 6);
+    state.skyRowWaves = [];
+    for (let r = 0; r < INTRO_SKY.rows; r++) {
+        state.skyRowWaves.push({
+            phase: Math.random() * Math.PI * 2,
+            freq: 1 + Math.random() * 2.5,
+            weight: 0.55 + Math.random() * 0.45
+        });
+    }
+    state.skyTileJitter = tiles.map(() => Math.random());
+    // Per-tile variation multiplier for skyFloat (fraction of dome radius in front of destination)
+    state.skyTileDist = tiles.map(() => 0.77 + Math.random() * 0.54);
+    computeIntroSkyWaveSchedule(state);
+}
+
+// Live-update the tile wave timing after tuning Sky Row Wave / Scan Ease.
+window.rebuildIntroSkyWave = function (state) {
+    const st = state || window.__introState;
+    if (!st) return;
+    computeIntroSkyWaveSchedule(st);
+    if (st.active) updateIntroSkySystem(st.elapsed / st.baseDuration, st);
+};
 
 // Called when the Square Size slider changes so the new tile density appears immediately.
 window.rebuildIntroSkyTiles = function () {
