@@ -235,10 +235,16 @@ function createGroundSystem(settings) {
 
                     float hBarHalf = s * 0.5 + fw.x * 2.0 + 0.001;
                     float vBarHalf = s * 0.5 + fw.y * 2.0 + 0.001;
-                    float hArm = gridBoxMask( d, vec2( uCrossLength * 0.5, uCrossWidth * 0.5 ), fw );
-                    float vArm = gridBoxMask( d, vec2( uCrossWidth * 0.5, uCrossLength * 0.5 ), fw );
-                    float hBar = gridBoxMask( d, vec2( hBarHalf, uBarWidth * 0.5 ), fw );
-                    float vBar = gridBoxMask( d, vec2( uBarWidth * 0.5, vBarHalf ), fw );
+                    // Directional lattice anti-aliasing: each family of bars is
+                    // dissolved only when its own repeat period drops below a pixel.
+                    // This keeps horizon-reaching lines visible from ground level
+                    // without letting foreshortened cross-bars turn into moire.
+                    float xPeriodFade = 1.0 - smoothstep( 0.8, 2.5, fwidth( p.x ) / s );
+                    float yPeriodFade = 1.0 - smoothstep( 0.8, 2.5, fwidth( p.y ) / s );
+                    float hArm = gridBoxMask( d, vec2( uCrossLength * 0.5, uCrossWidth * 0.5 ), fw ) * yPeriodFade;
+                    float vArm = gridBoxMask( d, vec2( uCrossWidth * 0.5, uCrossLength * 0.5 ), fw ) * xPeriodFade;
+                    float hBar = gridBoxMask( d, vec2( hBarHalf, uBarWidth * 0.5 ), fw ) * yPeriodFade;
+                    float vBar = gridBoxMask( d, vec2( uBarWidth * 0.5, vBarHalf ), fw ) * xPeriodFade;
                     float fullMask = max( max( hArm, vArm ), max( hBar, vBar ) );
 
                     if ( !animated ) {
@@ -291,16 +297,11 @@ function createGroundSystem(settings) {
                     float camH = max( abs( cameraPosition.y ), 0.001 );
                     float sinDown = camH / sqrt( dot( toFrag, toFrag ) + camH * camH );
 
-                    float startAngle = mix( 0.24, 0.07, clamp( ( uGridFadeStart - 0.005 ) / 0.245, 0.0, 1.0 ) );
-                    float endAngle = mix( 0.07, 0.002, clamp( ( uGridFadeEnd - 0.02 ) / 0.78, 0.0, 1.0 ) );
+                    float startAngle = mix( 0.18, 0.016, clamp( ( uGridFadeStart - 0.005 ) / 0.245, 0.0, 1.0 ) );
+                    float endAngle = mix( 0.05, 0.0004, clamp( ( uGridFadeEnd - 0.02 ) / 0.78, 0.0, 1.0 ) );
                     float fadeStartAngle = max( startAngle, endAngle + 0.0001 );
                     float fadeEndAngle = min( endAngle, fadeStartAngle - 0.0001 );
-                    float distanceFade = smoothstep( fadeEndAngle, fadeStartAngle, sinDown );
-
-                    // Dissolve sub-pixel cells before they alias into dotted bands.
-                    float cellFootprint = max( fwidth( p.x ), fwidth( p.y ) ) / max( spacing, 0.001 );
-                    float footprintFade = 1.0 - smoothstep( 0.14, 0.5, cellFootprint );
-                    return distanceFade * footprintFade;
+                    return smoothstep( fadeEndAngle, fadeStartAngle, sinDown );
                 }`;
 
             const patternBlock = `
