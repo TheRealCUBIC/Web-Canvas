@@ -11,6 +11,8 @@ window.gameSettings = {
     toneMappingExposure: 0.8,
     fogEnabled: false,
     fogDensity: 0.00025,
+    showChunks: false,
+    showLODs: false,
     gridTransition: 0.0,
     textureSize: 20,
     gridSpacing: 20,

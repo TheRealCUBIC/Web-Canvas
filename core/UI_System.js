@@ -325,6 +325,19 @@ function setupSettingsWindow() {
         saveSettings();
     });
 
+    const showChunksToggle = document.getElementById('show-chunks-toggle');
+    const showLODsToggle = document.getElementById('show-lods-toggle');
+    showChunksToggle.checked = !!gameSettings.showChunks;
+    showLODsToggle.checked = !!gameSettings.showLODs;
+    const onDebugToggle = () => {
+        gameSettings.showChunks = showChunksToggle.checked;
+        gameSettings.showLODs = showLODsToggle.checked;
+        if (window.updateGroundDebugVisuals) window.updateGroundDebugVisuals();
+        saveSettings();
+    };
+    showChunksToggle.addEventListener('change', onDebugToggle);
+    showLODsToggle.addEventListener('change', onDebugToggle);
+
     makeEditable(pixelRatioValue, pixelRatioSlider, (val) => val.toFixed(2));
     makeEditable(shadowMapValue, shadowMapSlider, (val) => val.toString());
     makeEditable(exposureValue, exposureSlider, (val) => val.toFixed(1));
