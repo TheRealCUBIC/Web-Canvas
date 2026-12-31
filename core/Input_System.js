@@ -17,7 +17,6 @@ let mouseActivityTimeout;
 let touchCameraActive = false;
 let lastTouchX, lastTouchY;
 let touchIdentifierForCamera = null;
-let hasMobileInteractionStarted = false;
 
 // --- Setup ---
 
@@ -180,7 +179,6 @@ function notifyInputTypeChange(type, announcementText, announcementIcon) {
         window.currentInputType = type;
         lastInputTypeChangeTime = currentTime;
 
-        if (window.updateInstructions) window.updateInstructions();
         if (window.updateCursorVisibility) window.updateCursorVisibility();
 
         if (announcementText && window.createAnnouncement) {
@@ -202,6 +200,7 @@ window.checkOrientation = function () {
 
     if (isPortraitCapable && isPortrait) {
         window.isLandscape = false;
+        window.keysPressed = {};
         if (orientationMessage) {
             orientationMessage.style.display = 'flex';
             orientationMessage.style.position = 'fixed';
@@ -215,6 +214,9 @@ window.checkOrientation = function () {
     }
     onWindowResize();
     handleFullscreenChange();
+    // Starts the intro only once boot preload is complete and the screen is landscape.
+    // If we rotated back from portrait, the paused intro simply resumes from its old state.
+    if (window.isLandscape && window.tryStartIntroSequence) window.tryStartIntroSequence();
 };
 
 function onWindowResize() {
@@ -267,31 +269,22 @@ function onDocumentMouseMove(event) {
 
 function onDocumentTouchStart(event) {
     const joystickContainer = document.getElementById('joystick-container');
-    const loadingScreen = document.getElementById('loading-screen');
 
-    // Auto-fullscreen on first touch in landscape (catch rejected permissions promises)
+    // Auto-fullscreen on touch in landscape (catch rejected permissions promises)
     if (window.isMobileDevice() && !window.isFullscreenActive() && window.isLandscape) {
         if (window.requestGameFullscreen) window.requestGameFullscreen();
     }
 
-    // Dismiss loading screen on touch
-    if (window.isMobileDevice() && !hasMobileInteractionStarted && window.isLandscape) {
-        if (loadingScreen) {
-            loadingScreen.style.opacity = '0';
-            loadingScreen.style.pointerEvents = 'none';
-        }
-        hasMobileInteractionStarted = true;
-        if (window.startIntroOnEnter) window.startIntroOnEnter();
-    }
-
-    // Handle Camera Touch Logic
-    if ((window.isPointerLocked || (window.isMobileDevice() && hasMobileInteractionStarted)) && window.isLandscape) {
+    // Handle Camera Touch Logic only while player controls are active (never during intro/menu)
+    if (window.isLandscape && window.isPlayerControlEnabled &&
+        (window.isPointerLocked || window.isMobileDevice())) {
         for (let i = 0; i < event.changedTouches.length; i++) {
             const touch = event.changedTouches[i];
-            // Ignore touches on UI elements
-            const isJoystick = joystickContainer && joystickContainer.contains(touch.target);
-            const isButton = touch.target.classList.contains('action-button');
-            const isFps = touch.target.id === 'fps-counter';
+            const target = touch.target;
+            // Ignore touches on UI elements (menu/buttons/joystick/FPS)
+            const isJoystick = joystickContainer && joystickContainer.contains(target);
+            const isButton = !!(target && target.closest && target.closest('.action-button, #intro-menu, button, a'));
+            const isFps = !!(target && target.id === 'fps-counter');
 
             if (!isJoystick && !isButton && !isFps) {
                 touchCameraActive = true;
@@ -341,13 +334,16 @@ function onDocumentTouchEnd(event) {
 }
 
 function handleDocumentClick(event) {
+    if (!window.isPlayerControlEnabled) return;
+    const target = event.target;
+    if (target && target.closest && target.closest('#intro-menu, button, a, input, textarea, select')) return;
+
     // Lock pointer + fullscreen when clicking into the game
     if (!window.isPointerLocked && !window.isMobileDevice()) {
         // Always enter fullscreen when focusing into the game (F11 is the only way out).
         // Request pointer lock first while the click gesture is fresh, then fullscreen.
         if (window.requestGamePointerLock) window.requestGamePointerLock();
         if (window.requestGameFullscreen) window.requestGameFullscreen();
-        if (window.startIntroOnEnter) window.startIntroOnEnter();
     }
 }
 
@@ -366,9 +362,14 @@ function onKeyDown(event) {
     // Don't capture game controls while typing in an actual input field.
     if (typing) return;
 
+    // Dev Mode toggle is always available (F3).
+    if (event.code === 'F3' && window.toggleDevMode) { event.preventDefault(); window.toggleDevMode(); }
+
+    // Movement and gameplay keys are disabled while the intro/menu/pause owns the camera.
+    if (!window.isPlayerControlEnabled) return;
+
     // Dev Tools
     if (event.code === 'KeyN' && window.isDevMode && window.toggleNoClip) window.toggleNoClip();
-    if (event.code === 'F3' && window.toggleDevMode) { event.preventDefault(); window.toggleDevMode(); }
 
     const gameControlKeys = ['Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'ShiftLeft', 'ControlLeft', 'Escape', 'KeyC', 'KeyN'];
     if (gameControlKeys.includes(event.code)) event.preventDefault();
@@ -382,12 +383,8 @@ function onKeyDown(event) {
         if (window.isFullscreenActive && window.isFullscreenActive()) {
             return;
         }
-        const loadingScreen = document.getElementById('loading-screen');
         window.exitGamePointerLock();
-        if (loadingScreen) {
-            loadingScreen.style.opacity = '1';
-            loadingScreen.style.pointerEvents = 'auto';
-        }
+        if (window.pauseIntroSequence) window.pauseIntroSequence();
     }
 }
 
@@ -406,22 +403,17 @@ function onKeyUp(event) {
 }
 
 function onPointerLockChange() {
-    const loadingScreen = document.getElementById('loading-screen');
-
     if (document.pointerLockElement === window.renderer.domElement) {
         window.isPointerLocked = true;
-        if (loadingScreen) {
-            loadingScreen.style.opacity = '0';
-            loadingScreen.style.pointerEvents = 'none';
-        }
         window.renderer.domElement.style.cursor = 'none';
     } else {
+        const wasLocked = window.isPointerLocked;
         window.isPointerLocked = false;
-        if (loadingScreen) {
-            loadingScreen.style.opacity = '1';
-            loadingScreen.style.pointerEvents = 'auto';
-        }
         window.renderer.domElement.style.cursor = 'grab';
+        // Losing pointer lock during gameplay (e.g. Esc) pauses into the intro menu.
+        if (wasLocked && window.isPlayerControlEnabled && window.pauseIntroSequence) {
+            window.pauseIntroSequence();
+        }
     }
     if (window.updateCursorVisibility) window.updateCursorVisibility();
 }

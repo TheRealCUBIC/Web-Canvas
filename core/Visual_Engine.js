@@ -2,6 +2,47 @@
    Responsibilities: Three.js Scene, Camera, Renderer, Lighting, Grid Generation
 */
 
+// --- Boot preloader ---
+// Any system can register asynchronous work that must finish before the intro begins
+// (for example future asset/audio/data loads). Failed tasks are reported but never block
+// the game forever; the intro still starts with whatever fallback state is available.
+window.BootPreloader = window.BootPreloader || (function () {
+    const tasks = [];
+    let started = false;
+    const preloader = {
+        add(name, taskFactory) {
+            const entry = { name: name, status: 'pending' };
+            entry.promise = Promise.resolve()
+                .then(() => taskFactory())
+                .then((result) => {
+                    entry.status = 'done';
+                    return result;
+                })
+                .catch((error) => {
+                    entry.status = 'failed';
+                    const err = error instanceof Error ? error : new Error(String(error));
+                    if (window.reportError) {
+                        window.reportError(`Preload failed (${name}): ${err.message}`, '', 0, 0, err);
+                    } else {
+                        console.warn(`Preload failed (${name}):`, err);
+                    }
+                    return null;
+                });
+            tasks.push(entry);
+            if (started) entry.promise.catch(() => {});
+            return entry.promise;
+        },
+        whenReady() {
+            started = true;
+            return Promise.all(tasks.map((task) => task.promise));
+        },
+        getTasks() {
+            return tasks.map((task) => ({ name: task.name, status: task.status }));
+        }
+    };
+    return preloader;
+})();
+
 // Soft hazy blue sampled from the HDRI horizon so fog blends the floor into the sky.
 const FOG_COLOR = 0x98AFD8;
 
@@ -17,7 +58,10 @@ function initVisuals(settings) {
     // horizon instead of ending at a visible distance. Near is 0.5 (camera never gets
     // closer than the player height of 5 to any surface) for better depth precision.
     window.camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.5, 1000000);
+    // Pre-intro pose: directly above the origin at eye height, looking straight down at the ground.
     window.camera.position.set(0, 5.0, 0);
+    window.camera.rotation.order = 'YXZ';
+    window.camera.rotation.set(-Math.PI / 2, 0, 0, 'YXZ');
 
     // 3. Renderer - Attach to window
     window.renderer = new THREE.WebGLRenderer({ antialias: settings.antialias });
@@ -60,6 +104,12 @@ function initVisuals(settings) {
     window.skyBackgroundMode = 'off';
     const pmremGenerator = new THREE.PMREMGenerator(window.renderer);
     pmremGenerator.compileEquirectangularShader();
+    let resolveHdriReady, rejectHdriReady;
+    const hdriReady = new Promise((resolve, reject) => {
+        resolveHdriReady = resolve;
+        rejectHdriReady = reject;
+    });
+    if (window.BootPreloader) window.BootPreloader.add('hdri-sky', () => hdriReady);
     new THREE.RGBELoader()
         .load('assests/images/Blanck_Canvas/textures/Sky/Cloudy_Sky.hdr', function (texture) {
             const envMap = pmremGenerator.fromEquirectangular(texture).texture;
@@ -76,10 +126,12 @@ function initVisuals(settings) {
             }
             if (window.updateSkyBackground) window.updateSkyBackground();
             pmremGenerator.dispose();
+            resolveHdriReady();
         }, undefined, (error) => {
-            console.error('An error occurred while loading the HDR file.', error);
             window.skyEnvMap = null;
             window.hdriEquirect = null;
+            pmremGenerator.dispose();
+            rejectHdriReady(error instanceof Error ? error : new Error('Failed to load Cloudy_Sky.hdr'));
         });
 
     // 6. World Generation
@@ -112,6 +164,12 @@ function chunkToWorldOrigin(c) {
 
 function createGroundSystem(settings) {
     const textureLoader = new THREE.TextureLoader();
+    let resolveGroundTextureReady, rejectGroundTextureReady;
+    const groundTextureReady = new Promise((resolve, reject) => {
+        resolveGroundTextureReady = resolve;
+        rejectGroundTextureReady = reject;
+    });
+    if (window.BootPreloader) window.BootPreloader.add('ground-texture', () => groundTextureReady);
     const loadedGroundTexture = textureLoader.load('assests/images/Blanck_Canvas/textures/Ground/Blank_Plane.png', (texture) => {
         texture.wrapS = THREE.RepeatWrapping;
         texture.wrapT = THREE.RepeatWrapping;
@@ -124,6 +182,9 @@ function createGroundSystem(settings) {
         // stays clearly visible (e.g. while flying up).
         texture.anisotropy = 1;
         updateTextureSize(settings);
+        resolveGroundTextureReady();
+    }, undefined, (error) => {
+        rejectGroundTextureReady(error instanceof Error ? error : new Error('Failed to load Blank_Plane.png'));
     });
 
     const gridUniforms = {

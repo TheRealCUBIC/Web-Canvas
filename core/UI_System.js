@@ -3,7 +3,8 @@
 */
 
 // --- UI Globals ---
-let fpsCounterElement, loadingScreen, instructionsElement;
+let fpsCounterElement;
+let introMenuElement, introLogoElement, introEnterButton, introCubicButton;
 let joystickContainer, joystick, mobileControlsElement, orientationMessage, gameElementsWrapper;
 let sprintSpriteDisplayElement, crouchSpriteDisplayElement, flyingSpriteDisplayElement;
 let announcementContainer, devOverlayElement;
@@ -29,9 +30,11 @@ let touchIdentifierForJoystick = null;
 
 function initUI() {
     // DOM Element Retrieval
-    loadingScreen = document.getElementById('loading-screen');
     fpsCounterElement = document.getElementById('fps-counter');
-    instructionsElement = document.getElementById('instructions');
+    introMenuElement = document.getElementById('intro-menu');
+    introLogoElement = document.getElementById('intro-logo');
+    introEnterButton = document.getElementById('intro-enter-button');
+    introCubicButton = document.getElementById('intro-cubic-button');
     orientationMessage = document.getElementById('orientation-message');
     announcementContainer = document.getElementById('announcement-container');
     devOverlayElement = document.getElementById('dev-overlay');
@@ -64,11 +67,89 @@ function initUI() {
     if (flyingSpriteDisplayElement) flyingSpriteDisplayElement.style.backgroundImage = `url(${SPRITE_STANDING})`;
 
     setupUIEventListeners();
+    setupIntroMenuListeners();
+
+    // Preload the menu logo and Minecraft font before the intro is allowed to start.
+    if (window.BootPreloader) {
+        window.BootPreloader.add('blank-canvas-logo', function () {
+            const logo = introLogoElement;
+            if (!logo) return Promise.resolve();
+            if (logo.complete) {
+                return logo.naturalWidth > 0
+                    ? Promise.resolve()
+                    : Promise.reject(new Error('Blank Canvas logo failed to load'));
+            }
+            return new Promise(function (resolve, reject) {
+                logo.addEventListener('load', resolve, { once: true });
+                logo.addEventListener('error', function () {
+                    reject(new Error('Blank Canvas logo failed to load'));
+                }, { once: true });
+            });
+        });
+        window.BootPreloader.add('menu-font', function () {
+            if (document.fonts && document.fonts.load) {
+                return document.fonts.load('1em Minecraft').then(function () {
+                    return document.fonts.ready;
+                });
+            }
+            return Promise.resolve();
+        });
+    }
 
     // Initialize visibility based on current Dev Mode state
     if (fpsGraphCanvas) fpsGraphCanvas.style.display = window.isDevMode ? 'block' : 'none';
     if (devOverlayElement) devOverlayElement.style.display = window.isDevMode ? 'block' : 'none';
 }
+
+function setupIntroMenuListeners() {
+    if (introEnterButton) {
+        introEnterButton.addEventListener('click', function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+            if (window.enterCanvas) window.enterCanvas();
+        });
+    }
+
+    // Explore a Canvas / Settings / Credits are intentionally inert for now, but still
+    // swallow the click so it never reaches the game/canvas below.
+    const inertButtons = introMenuElement
+        ? introMenuElement.querySelectorAll('.intro-button[data-inert="true"]')
+        : [];
+    inertButtons.forEach(function (button) {
+        button.addEventListener('click', function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+        });
+    });
+
+    if (introCubicButton) {
+        introCubicButton.addEventListener('click', function (event) {
+            // Let the anchor navigate normally, but don't expose the click to the game.
+            event.stopPropagation();
+        });
+    }
+
+    // Clicking the menu panel itself must not fall through to the canvas.
+    if (introMenuElement) {
+        introMenuElement.addEventListener('click', function (event) {
+            event.stopPropagation();
+        });
+    }
+}
+
+window.showIntroMenu = function () {
+    if (!introMenuElement) return;
+    introMenuElement.classList.add('is-visible');
+    introMenuElement.removeAttribute('inert');
+    introMenuElement.setAttribute('aria-hidden', 'false');
+};
+
+window.hideIntroMenu = function () {
+    if (!introMenuElement) return;
+    introMenuElement.classList.remove('is-visible');
+    introMenuElement.setAttribute('inert', '');
+    introMenuElement.setAttribute('aria-hidden', 'true');
+};
 
 function setupUIEventListeners() {
     // Mobile specific UI listeners
@@ -140,25 +221,10 @@ window.setDevMode = function (enabled, announce) {
     }
 };
 
-function updateInstructions() {
-    let instructionsText = "";
-
-    // Check if input type just changed to prevent flickering
-    if (isMobileDevice()) {
-        instructionsText = `Tap to Enter!<br>Double-tap FPS to toggle Dev Mode`;
-    } else if (window.isGamepadConnected()) {
-        instructionsText = `Press Start to Play<br>L Joystick to move<br>R Joystick to look around<br>A / X to jump<br>B / O to Crouch<br>X / Square to Sprint`;
-    } else {
-        instructionsText = `Click to enter!<br>Use Arrow Keys or WASD to move<br>Press ESC to release mouse<br>Hold SHIFT for Sprint<br>Hold CTRL for Crouch<br>Press SPACE to Jump`;
-    }
-
-    if (instructionsElement) instructionsElement.innerHTML = instructionsText;
-}
-
 function updateMobileControlsVisibility() {
     if (isMobileDevice()) {
         const isFullscreen = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
-        if (isFullscreen && window.isLandscape) {
+        if (isFullscreen && window.isLandscape && window.isPlayerControlEnabled) {
             mobileControlsElement.style.display = 'flex';
             mobileControlsElement.classList.add('active');
             window.updateButtonSprites(); // Called from Movement_System via window
@@ -388,8 +454,8 @@ window.updateGamepadSpriteDisplays = function () {
 }
 
 window.updateCursorVisibility = function () {
-    if (window.isLoadingScreenVisible) renderer.domElement.style.cursor = 'grab';
-    else if (window.isPointerLocked) renderer.domElement.style.cursor = 'none';
-    else if (window.isGamepadConnected()) renderer.domElement.style.cursor = window.isMouseActive ? 'grab' : 'none';
-    else renderer.domElement.style.cursor = 'grab';
+    if (window.isPointerLocked) renderer.domElement.style.cursor = 'none';
+    else if (window.isGamepadConnected && window.isGamepadConnected() && window.isPlayerControlEnabled && !window.isMouseActive) {
+        renderer.domElement.style.cursor = 'none';
+    } else renderer.domElement.style.cursor = 'grab';
 }

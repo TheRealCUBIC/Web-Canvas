@@ -92,6 +92,8 @@ function applyFriction(dt) {
 
 window.updatePlayer = function (deltaTime) {
     if (!window.isLandscape) return;
+    // Intro/menu/pause owns the camera until the player enters the canvas.
+    if (!window.isPlayerControlEnabled) return;
 
     if (window.isNoClipActive) {
         window.player.velocity.set(0, 0, 0);
@@ -240,6 +242,7 @@ window.toggleNoClip = function () {
 // --- Camera Input Helper ---
 
 window.handleCameraInput = function (movementX, movementY) {
+    if (!window.isPlayerControlEnabled) return;
     window.cameraYaw -= movementX * window.gameSettings.mouseSensitivity;
     window.cameraPitch -= movementY * window.gameSettings.mouseSensitivity * (window.gameSettings.invertY ? -1 : 1);
     window.cameraPitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, window.cameraPitch));

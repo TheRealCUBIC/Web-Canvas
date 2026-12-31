@@ -20,81 +20,173 @@ canvas {
     height: 100vh;
 }
 
-#loading-screen {
+/* --- Intro / Main Menu --- */
+#intro-menu {
+    position: fixed;
+    inset: 0;
+    z-index: 900;
+    pointer-events: none;
+    overflow: hidden;
+    font-family: 'Minecraft', cursive;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+#intro-menu::before {
+    content: '';
     position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(90deg,
+        rgba(4, 10, 20, 0.46) 0%,
+        rgba(4, 10, 20, 0.24) 30%,
+        rgba(4, 10, 20, 0.04) 48%,
+        rgba(4, 10, 20, 0) 56%);
+    opacity: 0;
+    transition: opacity 0.9s ease-out;
+}
+
+#intro-menu.is-visible::before {
+    opacity: 1;
+}
+
+#intro-menu .intro-menu-inner {
+    position: relative;
+    z-index: 1;
+    width: 50%;
     height: 100%;
-    background-color: rgba(0, 0, 0, 0.8);
+    padding: clamp(16px, 5vh, 64px) clamp(18px, 4vw, 72px);
+    box-sizing: border-box;
     display: flex;
     flex-direction: column;
     justify-content: center;
-    align-items: center;
-    color: white;
-    font-size: 2em;
-    text-align: center;
-    z-index: 1000;
-    transition: opacity 0.5s ease, font-size 0.5s ease;
+    align-items: flex-start;
+    gap: clamp(14px, 3vh, 34px);
+    overflow: hidden;
 }
 
-#pause-header {
-    position: absolute;
-    top: 20px;
-    left: 20px;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    color: white;
-    font-family: 'Minecraft', cursive;
-    text-align: left;
-}
-
-#pause-header a {
-    color: white;
-    text-decoration: none;
-}
-
-#pause-header .logo-pause img {
-    width: 60px;
+#intro-logo {
+    display: block;
+    width: min(92%, 700px);
     height: auto;
-    border-radius: 5px;
+    opacity: 0;
+    transform: translateX(-120%);
+    filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.5));
+    transition:
+        transform 1.05s cubic-bezier(0.16, 0.84, 0.28, 1) 0s,
+        opacity 0.95s ease-out 0s;
+    pointer-events: none;
+    will-change: transform, opacity;
 }
 
-#pause-header .logo-text-pause {
-    font-size: 1em;
-    letter-spacing: 0.1em;
+#intro-menu.is-visible #intro-logo {
+    opacity: 1;
+    transform: translateX(0);
 }
 
-#pause-header .logo-pause img:hover {
-    animation: rotate 1.2s forwards;
+#intro-buttons {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: clamp(7px, 1.5vh, 14px);
+    width: 100%;
 }
 
-@keyframes rotate {
-    from {
-        transform: rotate(0deg);
+.intro-button {
+    --intro-delay: 0s;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: clamp(210px, 20vw, 330px);
+    padding: clamp(8px, 1.45vh, 14px) clamp(16px, 2vw, 28px);
+    box-sizing: border-box;
+    background-color: rgba(8, 16, 28, 0.74);
+    border: 2px solid rgba(185, 215, 255, 0.55);
+    color: #f2f7ff;
+    font-family: 'Minecraft', cursive;
+    font-size: clamp(0.78rem, 1.2vw, 1.1rem);
+    letter-spacing: 0.04em;
+    line-height: 1.2;
+    text-align: center;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    opacity: 0;
+    transform: translateX(-140%);
+    box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35), 0 8px 22px rgba(0, 0, 0, 0.28);
+    transition:
+        transform 0.75s cubic-bezier(0.16, 0.84, 0.28, 1) var(--intro-delay),
+        opacity 0.65s ease-out var(--intro-delay),
+        background-color 0.18s ease 0s,
+        border-color 0.18s ease 0s,
+        box-shadow 0.18s ease 0s;
+    pointer-events: none;
+    will-change: transform, opacity;
+    -webkit-tap-highlight-color: transparent;
+}
+
+#intro-menu.is-visible .intro-button {
+    opacity: 1;
+    transform: translateX(0);
+    pointer-events: auto;
+}
+
+#intro-menu.is-visible .intro-button:nth-child(1) { --intro-delay: 0.34s; }
+#intro-menu.is-visible .intro-button:nth-child(2) { --intro-delay: 0.48s; }
+#intro-menu.is-visible .intro-button:nth-child(3) { --intro-delay: 0.62s; }
+#intro-menu.is-visible .intro-button:nth-child(4) { --intro-delay: 0.76s; }
+#intro-menu.is-visible .intro-button:nth-child(5) { --intro-delay: 0.90s; }
+
+#intro-menu.is-visible .intro-button:hover {
+    background-color: rgba(24, 44, 70, 0.88);
+    border-color: rgba(220, 240, 255, 0.92);
+    box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35), 0 10px 26px rgba(0, 0, 0, 0.36);
+}
+
+#intro-menu.is-visible .intro-button:focus-visible {
+    outline: 2px solid #9fd4ff;
+    outline-offset: 3px;
+}
+
+#intro-menu.is-visible .intro-button:active {
+    transform: translateX(3px) scale(0.985);
+    background-color: rgba(35, 60, 90, 0.92);
+}
+
+/* Keep the HUD out of the cinematic intro; it fades back in once you enter. */
+#fps-container,
+#version-text {
+    transition: opacity 0.4s ease;
+}
+
+body.intro-active #fps-container,
+body.intro-active #version-text {
+    opacity: 0;
+    pointer-events: none;
+}
+
+@media (max-width: 950px), (max-height: 560px) {
+    #intro-menu .intro-menu-inner {
+        width: 50%;
+        padding: 12px 16px;
+        gap: 10px;
     }
 
-    to {
-        transform: rotate(360deg);
+    #intro-logo {
+        width: 98%;
     }
-}
 
-#instructions {
-    position: absolute;
-    bottom: 20px;
-    left: 20px;
-    font-size: 0.7em;
-    margin-top: 15px;
-    color: #ccc;
-    text-align: left;
-    width: auto;
-    padding: 10px;
-    border-radius: 8px;
-}
+    #intro-buttons {
+        gap: 5px;
+    }
 
-#loading-text {
-    font-size: 1.5em;
+    .intro-button {
+        width: 100%;
+        min-width: 0;
+        padding: 6px 10px;
+        font-size: clamp(10px, 2.7vh, 0.95rem);
+        border-width: 1.5px;
+    }
 }
 
 #fps-container {
