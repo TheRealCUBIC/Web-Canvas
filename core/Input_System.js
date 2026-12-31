@@ -313,7 +313,7 @@ function onDocumentTouchStart(event) {
             const target = touch.target;
             // Ignore touches on UI elements (menu/buttons/joystick/FPS)
             const isJoystick = joystickContainer && joystickContainer.contains(target);
-            const isButton = !!(target && target.closest && target.closest('.action-button, #intro-menu, #intro-tuner, #intro-tuner-toggle, button, a, input, label, select, textarea'));
+            const isButton = !!(target && target.closest && target.closest('.action-button, #intro-menu, #intro-tuner, button, a, input, label, select, textarea'));
             const isFps = !!(target && target.id === 'fps-counter');
 
             if (!isJoystick && !isButton && !isFps) {
@@ -366,7 +366,7 @@ function onDocumentTouchEnd(event) {
 function handleDocumentClick(event) {
     if (!window.isPlayerControlEnabled) return;
     const target = event.target;
-    if (target && target.closest && target.closest('#intro-menu, button, a, input, textarea, select')) return;
+    if (target && target.closest && target.closest('#intro-menu, #intro-tuner, button, a, input, textarea, select, label')) return;
 
     // Lock pointer + fullscreen when clicking into the game
     if (!window.isPointerLocked && !window.isMobileDevice()) {
@@ -389,11 +389,23 @@ function onKeyDown(event) {
         event.preventDefault();
     }
 
-    // Don't capture game controls while typing in an actual input field.
-    if (typing) return;
+    // F1 hides/shows all UI; F4 saves a screenshot of the current frame.
+    if (event.code === 'F1' || event.key === 'F1') {
+        event.preventDefault();
+        if (!event.repeat && window.toggleUIHidden) window.toggleUIHidden();
+        return;
+    }
+    if (event.code === 'F4' || event.key === 'F4') {
+        event.preventDefault();
+        if (!event.repeat && window.requestScreenshot) window.requestScreenshot();
+        return;
+    }
 
     // Dev Mode toggle is always available (F3).
-    if (event.code === 'F3' && window.toggleDevMode) { event.preventDefault(); window.toggleDevMode(); }
+    if (event.code === 'F3' && window.toggleDevMode) { event.preventDefault(); if (!event.repeat) window.toggleDevMode(); return; }
+
+    // Don't capture game controls while typing in an actual input field.
+    if (typing) return;
 
     // Movement and gameplay keys are disabled while the intro/menu/pause owns the camera.
     if (!window.isPlayerControlEnabled) return;

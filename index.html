@@ -11,7 +11,7 @@
     <script src="dependencies/RGBE.js"></script>
 </head>
 
-<body class="intro-active">
+<body class="intro-active title-menu-active">
     <div id="game-elements-wrapper">
         <div id="intro-menu" aria-hidden="true" inert>
             <div class="intro-menu-inner">
@@ -252,6 +252,11 @@
                 // 4. Render Scene
                 if (window.renderer && window.scene && window.camera) {
                     window.renderer.render(window.scene, window.camera);
+                }
+                // Capture after rendering, while the WebGL drawing buffer is still valid.
+                if (window.__screenshotRequested && window.captureScreenshotNow) {
+                    window.__screenshotRequested = false;
+                    window.captureScreenshotNow();
                 }
 
             } catch (error) {

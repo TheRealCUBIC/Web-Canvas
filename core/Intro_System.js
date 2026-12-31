@@ -5,22 +5,23 @@
 */
 
 (function () {
-    // Camera intro: starts directly above the origin looking straight down. It holds that
-    // pose while the first ground plus expands, then spirals outward around the vertical
-    // beam at (0, 0) while panning up 90 degrees to level.
+    // Camera intro: starts directly above the origin looking straight down, then spirals
+    // outward around the vertical beam at (0, 0) while panning up 90 degrees to level.
+    // Spin begins at startSpinPeriod and eases to endSpinPeriod over the outward travel.
     // Kept mutable so the temporary Intro Tuner can adjust it live.
     const INTRO_CAMERA = {
-        startY: 5.0,                 // Starting height above the ground
-        endY: 25.0,                  // Final height
-        endRadius: 80.0,             // Final distance from the middle
+        startY: 7.5,                 // Starting height above the ground
+        endY: 40.0,                  // Final height
+        endRadius: 50.0,             // Final distance from the middle
         startAngle: Math.PI / 2,     // Matches the top-down initial orientation at radius 0
-        spinPeriod: 24.0,            // Seconds per clockwise revolution (slower, calmer orbit)
-        moveSpeedMultiplier: 1.5,    // Outward travel + pan up relative to intro animation duration
+        startSpinPeriod: 50.0,       // Seconds per clockwise revolution at the start
+        endSpinPeriod: 50.0,         // Seconds per clockwise revolution at the end
+        moveSpeedMultiplier: 2.1,    // Outward travel + pan up relative to intro animation duration
         panUpAngle: Math.PI / 2,     // Pans up 90 degrees from straight down (-90) to level (0)
-        cameraStartDelay: 0.5,       // Hold the top-down start pose while the first plus expands
+        cameraStartDelay: 0.0,       // Optional hold on the top-down start pose before moving
         groundStartDelay: 0.0,       // Ground/sky reveal starts immediately by default
         menuRevealProgress: 0.5,     // Logo/buttons appear halfway through the intro
-        enterDuration: 1.35          // Smooth orbit -> player camera transition
+        enterDuration: 5.0           // Smooth orbit -> player camera transition
     };
     window.INTRO_CAMERA = INTRO_CAMERA;
 
@@ -56,6 +57,11 @@
         if (document.body) document.body.classList.toggle('intro-active', !!active);
     }
 
+    // Title/main-menu phases hide the dev HUD; the in-game pause menu does not.
+    function setBodyTitleMenuMode(active) {
+        if (document.body) document.body.classList.toggle('title-menu-active', !!active);
+    }
+
     function resetPlayerAndCameraForIntro() {
         if (window.camera) {
             window.camera.position.set(0, INTRO_CAMERA.startY, 0);
@@ -75,25 +81,37 @@
         if (window.isNoClipActive) window.isNoClipActive = false;
     }
 
-    // Orbit pose for a given elapsed time. The camera first holds its top-down start pose
-    // for cameraStartDelay so the first ground plus is clearly visible, then radius/height/
-    // pan ease over the faster travel duration while the clockwise spin runs at a constant
-    // angular speed (even while the menu waits for a click). Yaw tracks the beam at the
-    // origin; pitch pans up from straight down by panUpAngle degrees.
+    // Orbit pose for a given elapsed time. Radius/height/pan ease over the travel duration.
+    // Spin speed starts at startSpinPeriod and eases (with the same smoothstep as travel)
+    // to endSpinPeriod; after travel ends the camera keeps spinning at endSpinPeriod even
+    // while the menu waits for a click. Yaw tracks the beam at the origin; pitch pans up
+    // from straight down by panUpAngle degrees.
     function applyOrbitPose(elapsed) {
         const cam = window.camera;
         if (!cam) return;
         const delay = Math.max(0, Number(INTRO_CAMERA.cameraStartDelay) || 0);
         const t = Math.max(0, elapsed - delay);
         const baseDuration = Math.max(0.1, sequence.baseDuration || sequence.duration || 1);
-        const speedMultiplier = Math.max(0.05, Number(INTRO_CAMERA.moveSpeedMultiplier) || 1.5);
+        const speedMultiplier = Math.max(0.05, Number(INTRO_CAMERA.moveSpeedMultiplier) || 2.1);
         const moveDuration = Math.max(0.1, baseDuration / speedMultiplier);
         const progress = clamp01(t / moveDuration);
         const travel = smoothstep01(progress);
         const radius = INTRO_CAMERA.endRadius * travel;
         const height = INTRO_CAMERA.startY + (INTRO_CAMERA.endY - INTRO_CAMERA.startY) * travel;
-        const spinPeriod = Math.max(0.1, Number(INTRO_CAMERA.spinPeriod) || 24);
-        const angle = INTRO_CAMERA.startAngle + ((Math.PI * 2) / spinPeriod) * t;
+
+        const startPeriod = Math.max(0.1, Number(INTRO_CAMERA.startSpinPeriod) || 50);
+        const endPeriod = Math.max(0.1, Number(INTRO_CAMERA.endSpinPeriod) || 50);
+        const startOmega = (Math.PI * 2) / startPeriod;
+        const endOmega = (Math.PI * 2) / endPeriod;
+        const deltaOmega = endOmega - startOmega;
+        // Integral of omega0 + deltaOmega * smoothstep(t / moveDuration) dt:
+        // while travelling, smoothstep's integral is D * (p^3 - 0.5 * p^4); after travel
+        // ends, spin continues at endOmega.
+        const travelTime = Math.min(t, moveDuration);
+        const travelProgress = clamp01(travelTime / moveDuration);
+        const travelSpin = startOmega * travelTime + deltaOmega * moveDuration * (travelProgress * travelProgress * travelProgress - 0.5 * travelProgress * travelProgress * travelProgress * travelProgress);
+        const spinAngle = travelSpin + endOmega * Math.max(0, t - moveDuration);
+        const angle = INTRO_CAMERA.startAngle + spinAngle;
         const yaw = Math.PI / 2 - angle; // Faces the vertical beam at the origin
         const pitch = -Math.PI / 2 + INTRO_CAMERA.panUpAngle * travel;
 
@@ -126,6 +144,7 @@
         window.isIntroSequenceActive = true;
         setPlayerControlEnabled(false);
         setBodyIntroMode(true);
+        setBodyTitleMenuMode(true);
         if (window.setIntroMenuMode) window.setIntroMenuMode(false);
         if (window.hideIntroMenu) window.hideIntroMenu();
         if (window.updateMobileControlsVisibility) window.updateMobileControlsVisibility();
@@ -252,6 +271,7 @@
 
         setPlayerControlEnabled(true);
         setBodyIntroMode(false);
+        setBodyTitleMenuMode(false);
         if (window.hideIntroMenu) window.hideIntroMenu();
         if (window.updateMobileControlsVisibility) window.updateMobileControlsVisibility();
         if (window.updateCursorVisibility) window.updateCursorVisibility();
@@ -299,6 +319,8 @@
         window.isIntroSequenceActive = true;
         setPlayerControlEnabled(false);
         setBodyIntroMode(true);
+        // Pause menu is a gameplay overlay, not the title screen: keep the dev HUD visible.
+        setBodyTitleMenuMode(false);
         if (window.player) {
             if (window.player.velocity) window.player.velocity.set(0, 0, 0);
             window.player.onGround = true;

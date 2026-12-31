@@ -37,7 +37,7 @@ window.gameSettings = {
 
     // Intro Animation Parameters (exponentially expanding radial wave)
     introAnimation: {
-        duration: 5.0,          // Total animation time in seconds
+        duration: 7.0,          // Total animation time in seconds
         expPower: 20.0,         // >1: slow at start, very fast at the end
         endRadius: 1500,        // Distance the expanding circle travels (world units)
         waveReach: 1.0,         // Fraction of endRadius reached by the animated wave
@@ -85,6 +85,15 @@ window.loadSettings = function () {
                 window.gameSettings.introAnimation.skyDuration = 2.5;
             }
             localStorage.setItem('blankCanvasSkyDurationV3', '1');
+        }
+
+        // One-time upgrade: earlier base intro duration default (5.0) is now 7.0.
+        // Only bump saves that still carry the old default, without overriding tuned values.
+        if (!localStorage.getItem('blankCanvasIntroDurationV2')) {
+            if (window.gameSettings.introAnimation.duration === 5.0) {
+                window.gameSettings.introAnimation.duration = 7.0;
+            }
+            localStorage.setItem('blankCanvasIntroDurationV2', '1');
         }
 
         window.gameSettings.gridSpacing = window.gameSettings.textureSize;

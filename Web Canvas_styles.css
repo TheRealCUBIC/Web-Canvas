@@ -143,6 +143,7 @@ body.intro-active canvas {
     background-size: 100% 100%;
     background-repeat: no-repeat;
     pointer-events: none;
+    transition: transform 0.2s ease;
 }
 
 .intro-corner.top-left {
@@ -188,6 +189,27 @@ body.intro-active canvas {
     box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35), 0 10px 26px rgba(0, 0, 0, 0.36);
 }
 
+/* Open the L-corner brackets slightly away from the button on hover/focus. */
+#intro-menu.is-visible .intro-button:hover .intro-corner.top-left,
+#intro-menu.is-visible .intro-button:focus-visible .intro-corner.top-left {
+    transform: translate(calc(var(--intro-unit) * -10), calc(var(--intro-unit) * -10));
+}
+
+#intro-menu.is-visible .intro-button:hover .intro-corner.top-right,
+#intro-menu.is-visible .intro-button:focus-visible .intro-corner.top-right {
+    transform: translate(calc(var(--intro-unit) * 10), calc(var(--intro-unit) * -10));
+}
+
+#intro-menu.is-visible .intro-button:hover .intro-corner.bottom-left,
+#intro-menu.is-visible .intro-button:focus-visible .intro-corner.bottom-left {
+    transform: translate(calc(var(--intro-unit) * -10), calc(var(--intro-unit) * 10)) rotate(180deg);
+}
+
+#intro-menu.is-visible .intro-button:hover .intro-corner.bottom-right,
+#intro-menu.is-visible .intro-button:focus-visible .intro-corner.bottom-right {
+    transform: translate(calc(var(--intro-unit) * 10), calc(var(--intro-unit) * 10)) rotate(180deg);
+}
+
 #intro-menu.is-visible .intro-button:focus-visible {
     outline: 2px solid #9fd4ff;
     outline-offset: 3px;
@@ -198,50 +220,37 @@ body.intro-active canvas {
     background-color: rgba(35, 60, 90, 0.92);
 }
 
-/* Keep the FPS HUD out of the cinematic intro; the version UI stays visible in the menu. */
+/* Keep the dev HUD/FPS out of the title intro/main menu; the version UI stays visible. */
 #fps-container,
-#version-text {
-    transition: opacity 0.4s ease;
+#version-text,
+#dev-overlay {
+    transition: opacity 0.4s ease, visibility 0.4s ease;
 }
 
-body.intro-active #fps-container {
+body.title-menu-active #fps-container,
+body.title-menu-active #dev-overlay {
     opacity: 0;
+    visibility: hidden;
     pointer-events: none;
+}
+
+/* F1 hides every UI overlay, leaving only the rendered canvas. */
+body.ui-hidden #game-elements-wrapper,
+body.ui-hidden #announcement-container,
+body.ui-hidden #intro-tuner,
+body.ui-hidden #orientation-message {
+    display: none !important;
 }
 
 /* The layout above scales uniformly from the 1920x1080 reference design, so no
    breakpoint overrides are needed for smaller landscape viewports. */
 
-/* --- Temporary Intro Tuner (floating dev panel) --- */
-#intro-tuner,
-#intro-tuner-toggle {
+/* --- Temporary Intro Tuner (hidden until F2 is pressed in Dev Mode) ---
+   Follows the game's UI language: sharp corners, square controls, blue accents. */
+#intro-tuner {
     font-family: 'Inter', sans-serif;
     -webkit-user-select: none;
     user-select: none;
-}
-
-#intro-tuner-toggle {
-    position: fixed;
-    top: 10px;
-    right: 10px;
-    z-index: 2100;
-    padding: 7px 12px;
-    background: rgba(10, 18, 30, 0.92);
-    color: #dcecff;
-    border: 1px solid rgba(145, 190, 240, 0.45);
-    border-radius: 5px;
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    cursor: pointer;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
-}
-
-#intro-tuner-toggle:hover {
-    background: rgba(25, 43, 68, 0.96);
-}
-
-#intro-tuner {
     position: fixed;
     top: 10px;
     right: 10px;
@@ -250,17 +259,16 @@ body.intro-active #fps-container {
     max-height: calc(100vh - 20px);
     display: flex;
     flex-direction: column;
-    background: rgba(12, 19, 30, 0.93);
+    background: rgba(6, 10, 16, 0.95);
     color: #e8f1ff;
-    border: 1px solid rgba(145, 190, 240, 0.4);
-    border-radius: 6px;
-    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.55);
+    border: 1px solid rgba(0, 140, 255, 0.65);
+    border-radius: 0;
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.6);
     overflow: hidden;
     font-size: 11px;
 }
 
-#intro-tuner.is-hidden,
-#intro-tuner-toggle.is-hidden {
+#intro-tuner.is-hidden {
     display: none !important;
 }
 
@@ -270,24 +278,27 @@ body.intro-active #fps-container {
     justify-content: space-between;
     gap: 8px;
     padding: 7px 8px 7px 10px;
-    background: rgba(32, 47, 68, 0.98);
-    border-bottom: 1px solid rgba(145, 190, 240, 0.25);
+    background: rgba(0, 0, 0, 0.85);
+    border-bottom: 2px solid rgb(0, 140, 255);
     cursor: move;
     touch-action: none;
 }
 
 #intro-tuner .intro-tuner-title {
+    color: #5db6ff;
     font-size: 12px;
     font-weight: 700;
-    letter-spacing: 0.02em;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
     white-space: nowrap;
 }
 
 #intro-tuner .intro-tuner-badge {
     margin-left: 4px;
     padding: 1px 4px;
-    border-radius: 3px;
-    background: rgba(255, 196, 100, 0.2);
+    border: 1px solid rgba(255, 196, 100, 0.5);
+    border-radius: 0;
+    background: rgba(255, 196, 100, 0.12);
     color: #ffd79a;
     font-size: 9px;
     font-weight: 600;
@@ -302,22 +313,24 @@ body.intro-active #fps-container {
 
 #intro-tuner .intro-tuner-actions button {
     padding: 3px 6px;
-    background: rgba(70, 92, 122, 0.65);
+    background: rgba(0, 0, 0, 0.65);
     color: #eaf3ff;
     border: 1px solid rgba(160, 200, 245, 0.35);
-    border-radius: 3px;
-    font-family: 'Inter', sans-serif;
+    border-radius: 0;
+    font-family: 'Minecraft', cursive;
     font-size: 10px;
-    line-height: 1.3;
+    line-height: 1.5;
+    letter-spacing: 0.03em;
     cursor: pointer;
 }
 
 #intro-tuner .intro-tuner-actions button:hover {
-    background: rgba(95, 124, 164, 0.85);
+    background: rgba(0, 140, 255, 0.24);
+    border-color: rgb(0, 140, 255);
 }
 
 #intro-tuner .intro-tuner-actions button:active {
-    background: rgba(55, 74, 100, 0.9);
+    background: rgba(0, 140, 255, 0.4);
 }
 
 #intro-tuner .intro-tuner-body {
@@ -326,25 +339,48 @@ body.intro-active #fps-container {
     overflow-y: auto;
     overscroll-behavior: contain;
     padding-bottom: 2px;
+    scrollbar-width: thin;
+    scrollbar-color: rgb(0, 140, 255) rgba(255, 255, 255, 0.06);
+}
+
+#intro-tuner .intro-tuner-body::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+
+#intro-tuner .intro-tuner-body::-webkit-scrollbar-track {
+    background: rgba(255, 255, 255, 0.05);
+}
+
+#intro-tuner .intro-tuner-body::-webkit-scrollbar-thumb {
+    background: rgb(0, 140, 255);
+    border: none;
+    border-radius: 0;
+}
+
+#intro-tuner .intro-tuner-body::-webkit-scrollbar-corner {
+    background: rgba(255, 255, 255, 0.05);
 }
 
 #intro-tuner details {
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid rgba(0, 140, 255, 0.18);
 }
 
 #intro-tuner summary {
-    padding: 6px 10px;
-    background: rgba(255, 255, 255, 0.04);
+    padding: 6px 10px 6px 8px;
+    background: rgba(0, 140, 255, 0.08);
+    border-left: 3px solid rgb(0, 140, 255);
     color: #b9d7ff;
     font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.03em;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
     cursor: pointer;
 }
 
 #intro-tuner .intro-tuner-row {
     display: grid;
-    grid-template-columns: 128px minmax(0, 1fr) 66px;
+    grid-template-columns: 142px minmax(0, 1fr) 66px;
     align-items: center;
     gap: 6px;
     padding: 2px 10px;
@@ -359,11 +395,47 @@ body.intro-active #fps-container {
 }
 
 #intro-tuner .intro-tuner-row input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
     width: 100%;
     min-width: 0;
+    height: 16px;
     margin: 0;
-    accent-color: #8dc6ff;
+    background: transparent;
     cursor: pointer;
+}
+
+#intro-tuner .intro-tuner-row input[type="range"]::-webkit-slider-runnable-track {
+    height: 4px;
+    background: rgba(140, 180, 225, 0.25);
+    border: 1px solid rgba(140, 180, 225, 0.45);
+    border-radius: 0;
+}
+
+#intro-tuner .intro-tuner-row input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 10px;
+    height: 14px;
+    margin-top: -6px;
+    background: rgb(0, 140, 255);
+    border: 1px solid #9fd4ff;
+    border-radius: 0;
+}
+
+#intro-tuner .intro-tuner-row input[type="range"]::-moz-range-track {
+    height: 4px;
+    background: rgba(140, 180, 225, 0.25);
+    border: 1px solid rgba(140, 180, 225, 0.45);
+    border-radius: 0;
+}
+
+#intro-tuner .intro-tuner-row input[type="range"]::-moz-range-thumb {
+    width: 8px;
+    height: 12px;
+    background: rgb(0, 140, 255);
+    border: 1px solid #9fd4ff;
+    border-radius: 0;
 }
 
 #intro-tuner .intro-tuner-row input[type="number"] {
@@ -371,13 +443,18 @@ body.intro-active #fps-container {
     min-width: 0;
     box-sizing: border-box;
     padding: 2px 4px;
-    background: rgba(5, 10, 18, 0.9);
+    background: rgba(0, 0, 0, 0.75);
     color: #eef5ff;
     border: 1px solid rgba(150, 190, 235, 0.3);
-    border-radius: 3px;
+    border-radius: 0;
     font-family: 'Inter', sans-serif;
     font-size: 10.5px;
     text-align: right;
+}
+
+#intro-tuner .intro-tuner-row input[type="number"]:focus {
+    outline: none;
+    border-color: rgb(0, 140, 255);
 }
 
 #intro-tuner .intro-tuner-row.intro-tuner-check-row {
@@ -385,15 +462,29 @@ body.intro-active #fps-container {
 }
 
 #intro-tuner .intro-tuner-row input[type="checkbox"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
     margin: 0;
-    accent-color: #8dc6ff;
+    background-color: rgba(0, 0, 0, 0.75);
+    border: 1px solid rgba(150, 190, 235, 0.55);
+    border-radius: 0;
     cursor: pointer;
+}
+
+#intro-tuner .intro-tuner-row input[type="checkbox"]:checked {
+    background-color: rgb(0, 140, 255);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8l3.5 3.5L13 4' fill='none' stroke='%23ffffff' stroke-width='2.5'/%3E%3C/svg%3E");
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
+    border-color: #9fd4ff;
 }
 
 #intro-tuner .intro-tuner-footer {
     padding: 5px 10px;
-    border-top: 1px solid rgba(145, 190, 240, 0.2);
-    background: rgba(20, 31, 47, 0.95);
+    border-top: 1px solid rgba(0, 140, 255, 0.35);
+    background: rgba(0, 0, 0, 0.85);
     color: #9fb8d6;
     font-size: 10px;
     min-height: 12px;

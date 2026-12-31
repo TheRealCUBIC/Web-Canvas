@@ -1,28 +1,30 @@
 /* Intro_Tuner.js
    Temporary floating panel for tuning every value used by the intro:
    camera orbit, ground wave, sky reveal, and grid/world look.
-   Toggle with F2 or the floating "Intro Tuner" button. Drag the header to move it.
+   Hidden by default: with Dev Mode on, press F2 to show/hide it. Drag the header to move it.
 */
 
 (function () {
-    const CAMERA_STORAGE_KEY = 'blankCanvasIntroTunerCamera';
+    const CAMERA_STORAGE_KEY = 'blankCanvasIntroTunerCameraV2';
+    const LEGACY_CAMERA_STORAGE_KEY = 'blankCanvasIntroTunerCamera';
 
     const DEFAULT_CAMERA = Object.freeze({
-        startY: 5.0,
-        endY: 25.0,
-        endRadius: 80.0,
+        startY: 7.5,
+        endY: 40.0,
+        endRadius: 50.0,
         startAngle: Math.PI / 2,
-        spinPeriod: 24.0,
-        moveSpeedMultiplier: 1.5,
+        startSpinPeriod: 50.0,
+        endSpinPeriod: 50.0,
+        moveSpeedMultiplier: 2.1,
         panUpAngle: Math.PI / 2,
-        cameraStartDelay: 0.5,
+        cameraStartDelay: 0.0,
         groundStartDelay: 0.0,
         menuRevealProgress: 0.5,
-        enterDuration: 1.35
+        enterDuration: 5.0
     });
 
     const DEFAULT_INTRO_ANIMATION = Object.freeze({
-        duration: 5.0,
+        duration: 7.0,
         expPower: 20.0,
         endRadius: 1500,
         waveReach: 1.0,
@@ -66,7 +68,8 @@
             toUi: (rad) => rad * 180 / Math.PI,
             fromUi: (deg) => deg * Math.PI / 180
         },
-        { key: 'spinPeriod', label: 'Spin Period (s)', min: 1, max: 180, step: 0.5, digits: 1 },
+        { key: 'startSpinPeriod', label: 'Start Spin Period (s)', min: 1, max: 300, step: 0.5, digits: 1 },
+        { key: 'endSpinPeriod', label: 'End Spin Period (s)', min: 1, max: 300, step: 0.5, digits: 1 },
         { key: 'moveSpeedMultiplier', label: 'Travel Speed ×', min: 0.1, max: 6, step: 0.05, digits: 2 },
         {
             key: 'panUpAngle', label: 'Pan Up (°)', min: 0, max: 180, step: 1, digits: 1,
@@ -116,7 +119,7 @@
 
     // --- State -------------------------------------------------------------
     let initialized = false;
-    let panel, toggleButton, bodyElement, footerElement;
+    let panel, bodyElement, footerElement;
     let dragState = null;
     let statusTimer = null;
     const allRows = [];
@@ -448,7 +451,8 @@
         requestAnimationFrame(() => {
             statusUpdateQueued = false;
             const labels = {
-                spinPeriod: 'Spin period updated',
+                startSpinPeriod: 'Start spin period updated',
+                endSpinPeriod: 'End spin period updated',
                 cameraStartDelay: 'Camera hold updated',
                 groundStartDelay: 'Ground delay updated (Replay applies it mid-run)',
                 duration: 'Duration updated',
@@ -553,18 +557,24 @@
     }
 
     function setOpen(open) {
-        if (!panel || !toggleButton) return;
-        const isOpen = !!open;
+        if (!panel) return;
+        const isOpen = !!open && !!window.isDevMode;
         panel.classList.toggle('is-hidden', !isOpen);
-        toggleButton.classList.toggle('is-hidden', isOpen);
         panel.setAttribute('aria-hidden', String(!isOpen));
-        toggleButton.setAttribute('aria-expanded', String(isOpen));
     }
 
     window.setIntroTunerOpen = setOpen;
     window.toggleIntroTuner = function () {
         if (!panel) return;
+        if (!window.isDevMode) {
+            setOpen(false);
+            return;
+        }
         setOpen(panel.classList.contains('is-hidden'));
+    };
+    // Called by UI_System when Dev Mode is toggled (F3 / double-tap FPS).
+    window.setIntroTunerDevMode = function (enabled) {
+        if (!enabled && panel) setOpen(false);
     };
 
     // --- Browser storage for camera values ---------------------------------
@@ -587,13 +597,6 @@
 
     // --- Build panel -------------------------------------------------------
     function buildPanel() {
-        toggleButton = document.createElement('button');
-        toggleButton.type = 'button';
-        toggleButton.id = 'intro-tuner-toggle';
-        toggleButton.textContent = 'Intro Tuner (F2)';
-        toggleButton.title = 'Open the temporary intro tuning panel';
-        document.body.appendChild(toggleButton);
-
         panel = document.createElement('div');
         panel.id = 'intro-tuner';
         panel.setAttribute('aria-label', 'Temporary Intro Tuner');
@@ -722,11 +725,11 @@
         panel.querySelector('#intro-tuner-reset').addEventListener('click', resetDefaults);
         panel.querySelector('#intro-tuner-copy').addEventListener('click', copyValues);
         panel.querySelector('#intro-tuner-close').addEventListener('click', () => setOpen(false));
-        toggleButton.addEventListener('click', () => setOpen(true));
 
-        // F2 toggles the panel from anywhere, even while the game has focus.
+        // F2 toggles the panel from anywhere, but only while Dev Mode is on.
         window.addEventListener('keydown', function (event) {
             if (event.code !== 'F2' && event.key !== 'F2') return;
+            if (!window.isDevMode) return;
             event.preventDefault();
             event.stopPropagation();
             if (event.repeat) return;
@@ -740,10 +743,16 @@
             window.toggleIntroTuner();
         }, true);
 
-        // Keep panel interactions from reaching the game/canvas underneath.
+        // Keep panel interactions from reaching the game/canvas underneath, but let
+        // global function keys (F1 hide UI, F3 dev mode, F4 screenshot) pass through.
         for (const type of ['pointerdown', 'mousedown', 'click', 'touchstart', 'touchend', 'keydown', 'keyup', 'keypress']) {
-            panel.addEventListener(type, (event) => event.stopPropagation(), { passive: type.startsWith('touch') });
-            toggleButton.addEventListener(type, (event) => event.stopPropagation(), { passive: type.startsWith('touch') });
+            panel.addEventListener(type, (event) => {
+                if ((type === 'keydown' || type === 'keyup' || type === 'keypress') &&
+                    (event.key === 'F1' || event.key === 'F3' || event.key === 'F4')) {
+                    return;
+                }
+                event.stopPropagation();
+            }, { passive: type.startsWith('touch') });
         }
 
         // Dragging
@@ -784,7 +793,7 @@
             }
         });
 
-        setOpen(true);
+        setOpen(false);
     }
 
     window.initIntroTuner = function () {
@@ -792,6 +801,7 @@
         if (!window.INTRO_CAMERA || !window.gameSettings) return;
         initialized = true;
 
+        try { localStorage.removeItem(LEGACY_CAMERA_STORAGE_KEY); } catch (e) { }
         loadCameraOverrides();
 
         // Ensure defaults exist if settings came from an older save.

@@ -217,6 +217,9 @@ window.setDevMode = function (enabled, announce) {
     if (window.gameSettings) window.gameSettings.devMode = window.isDevMode;
     if (window.saveSettings) window.saveSettings();
 
+    // Temporary Intro Tuner is only usable while Dev Mode is on; close it if disabled.
+    if (window.setIntroTunerDevMode) window.setIntroTunerDevMode(window.isDevMode);
+
     // Announcement
     if (announce && window.createAnnouncement) {
         if (window.isDevMode) {
@@ -466,3 +469,58 @@ window.updateCursorVisibility = function () {
         renderer.domElement.style.cursor = 'none';
     } else renderer.domElement.style.cursor = 'grab';
 }
+
+// --- F1: Hide / show all UI -------------------------------------------------
+
+window.isUIHidden = false;
+
+window.setUIHidden = function (hidden) {
+    window.isUIHidden = !!hidden;
+    if (document.body) document.body.classList.toggle('ui-hidden', window.isUIHidden);
+};
+
+window.toggleUIHidden = function () {
+    window.setUIHidden(!window.isUIHidden);
+};
+
+// --- F4: Screenshot ---------------------------------------------------------
+// The actual capture runs right after renderer.render(...) in the main loop so the
+// WebGL drawing buffer is still valid (preserveDrawingBuffer is false).
+
+window.requestScreenshot = function () {
+    window.__screenshotRequested = true;
+};
+
+window.captureScreenshotNow = function () {
+    const canvas = window.renderer && window.renderer.domElement;
+    if (!canvas) return;
+
+    const download = function (href, revoke) {
+        const now = new Date();
+        const pad = function (n) { return String(n).padStart(2, '0'); };
+        const stamp = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate()) +
+            '_' + pad(now.getHours()) + '-' + pad(now.getMinutes()) + '-' + pad(now.getSeconds());
+        const link = document.createElement('a');
+        link.download = 'blank-canvas-' + stamp + '.png';
+        link.href = href;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        if (revoke) setTimeout(function () { URL.revokeObjectURL(href); }, 1000);
+        if (!window.isUIHidden && window.createAnnouncement) {
+            window.createAnnouncement('Screenshot Saved');
+        }
+    };
+
+    if (canvas.toBlob) {
+        canvas.toBlob(function (blob) {
+            if (blob) {
+                download(URL.createObjectURL(blob), true);
+            } else {
+                try { download(canvas.toDataURL('image/png'), false); } catch (e) { }
+            }
+        }, 'image/png');
+    } else {
+        try { download(canvas.toDataURL('image/png'), false); } catch (e) { }
+    }
+};
