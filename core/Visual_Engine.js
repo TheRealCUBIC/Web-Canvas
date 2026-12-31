@@ -365,18 +365,6 @@ function createGroundSystem(settings) {
     const allMeshes = fineChunks.concat(...rings.map(r => r.meshes));
 
     // --- Optional debug overlays (Settings > Show Chunks / Show LODs) ---
-    const makeDebugFill = (width, depth, color, opacity, order) => {
-        const geo = new THREE.PlaneGeometry(width, depth);
-        geo.rotateX(-Math.PI / 2);
-        const mat = new THREE.MeshBasicMaterial({
-            color, transparent: true, opacity,
-            depthTest: false, depthWrite: false, side: THREE.DoubleSide
-        });
-        const m = new THREE.Mesh(geo, mat);
-        m.renderOrder = order;
-        m.frustumCulled = false;
-        return m;
-    };
     const makeSquareOutline = (half, color, y, order) => {
         const pos = new Float32Array([
             -half, y, -half,  half, y, -half,
@@ -387,40 +375,11 @@ function createGroundSystem(settings) {
         const geo = new THREE.BufferGeometry();
         geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
         const line = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({
-            color, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false
+            color, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false
         }));
         line.renderOrder = order;
         line.frustumCulled = false;
         return line;
-    };
-    const makeDebugLabel = (color, height) => {
-        const canvas = document.createElement('canvas');
-        canvas.width = 640; canvas.height = 96;
-        const tex = new THREE.CanvasTexture(canvas);
-        tex.minFilter = THREE.LinearFilter;
-        const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
-            map: tex, transparent: true, depthTest: false, depthWrite: false
-        }));
-        sprite.scale.set(height * canvas.width / canvas.height, height, 1);
-        sprite.renderOrder = 30;
-        sprite.userData = { canvas, tex, ctx: canvas.getContext('2d'), color };
-        return sprite;
-    };
-    const drawDebugLabel = (sprite, text) => {
-        const { ctx, canvas, tex, color } = sprite.userData;
-        if (sprite.userData.text === text) return;
-        sprite.userData.text = text;
-        ctx.fillStyle = 'rgba(0,0,0,0.72)';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.strokeStyle = '#' + color.toString(16).padStart(6, '0');
-        ctx.lineWidth = 6;
-        ctx.strokeRect(3, 3, canvas.width - 6, canvas.height - 6);
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 42px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 2);
-        tex.needsUpdate = true;
     };
 
     const lodColors = [0x2ecc71, 0x3498db, 0x9b59b6, 0xf1c40f, 0xe67e22, 0xe74c3c];
@@ -431,9 +390,11 @@ function createGroundSystem(settings) {
     window.scene.add(chunkDebugGroup);
     window.scene.add(lodDebugGroup);
 
-    // Chunk debug: checker tint + cyan wireframe for every 500-unit fine chunk
-    const chunkDebugFills = [];
-    const chunkLinePos = new Float32Array(diameter * diameter * 4 * 2 * 3);
+    // Chunk debug: 3D wireframe cubes for the current chunk column (cubic 500^3 chunks
+    // stacked on Y). No fills, no labels (chunk coords are in the dev overlay).
+    // 12 cube edges * 2 verts * 3 components * (2*R+1)^3 cubes.
+    const cubeCount = (GROUND_LOD0_RADIUS * 2 + 1) ** 3; // 125 cubes
+    const chunkLinePos = new Float32Array(cubeCount * 12 * 2 * 3);
     const chunkLineGeo = new THREE.BufferGeometry();
     chunkLineGeo.setAttribute('position', new THREE.BufferAttribute(chunkLinePos, 3));
     const chunkLines = new THREE.LineSegments(chunkLineGeo, new THREE.LineBasicMaterial({
@@ -442,42 +403,15 @@ function createGroundSystem(settings) {
     chunkLines.renderOrder = 22;
     chunkLines.frustumCulled = false;
     chunkDebugGroup.add(chunkLines);
-    for (let i = 0; i < diameter * diameter; i++) {
-        const fill = makeDebugFill(GROUND_CHUNK_SIZE, GROUND_CHUNK_SIZE,
-            (i % 2) ? 0x00e5ff : 0x0066ff, 0.13, 20);
-        fill.position.y = 0.12;
-        chunkDebugGroup.add(fill);
-        chunkDebugFills.push(fill);
-    }
-    const chunkDebugLabel = makeDebugLabel(0x00e5ff, 90);
-    chunkDebugGroup.add(chunkDebugLabel);
 
-    // LOD debug: one color per tier (fills + boundary outlines + labels)
-    const lodDebugFills = [];
-    const lodDebugLabelHeights = [90, 400, 1600, 6400, 25600, 102400];
-    const lodDebugLabels = [];
+    // LOD debug: boundary outlines per tier (no fills, no labels)
     const fineHalf = (GROUND_LOD0_RADIUS + 0.5) * GROUND_CHUNK_SIZE;
-    const lod0Fill = makeDebugFill(fineHalf * 2, fineHalf * 2, lodColors[0], 0.22, 15);
-    lod0Fill.position.y = 0.08;
-    lodDebugGroup.add(lod0Fill);
-    lodDebugFills.push([lod0Fill]);
-    for (let k = 0; k < rings.length; k++) {
-        const ring = rings[k];
-        const group = ring.strips.map(([, , w, d]) => {
-            const m = makeDebugFill(w, d, lodColors[k + 1], 0.22, 15);
-            m.position.y = 0.08;
-            lodDebugGroup.add(m);
-            return m;
-        });
-        lodDebugFills.push(group);
-    }
+    const lodOutlines = [];
     for (let k = 0; k <= rings.length; k++) {
         const half = k === 0 ? fineHalf : rings[k - 1].outerHalf;
-        const outline = makeSquareOutline(half, lodColors[k], 0.25 + k * 0.01, 18);
+        const outline = makeSquareOutline(half, lodColors[k], 0.15 + k * 0.01, 18);
         lodDebugGroup.add(outline);
-        const label = makeDebugLabel(lodColors[k], lodDebugLabelHeights[k]);
-        lodDebugGroup.add(label);
-        lodDebugLabels.push(label);
+        lodOutlines.push(outline);
     }
 
     window.groundChunks = {
@@ -491,13 +425,10 @@ function createGroundSystem(settings) {
         debug: {
             chunkGroup: chunkDebugGroup,
             lodGroup: lodDebugGroup,
-            chunkFills: chunkDebugFills,
             chunkLines,
             chunkLinePos,
-            chunkLabel: chunkDebugLabel,
-            lodFills: lodDebugFills,
-            lodLabels: lodDebugLabels,
-            drawLabel: drawDebugLabel
+            cubeCount,
+            lodOutlines
         },
         lastCX: null,
         lastCY: null,
@@ -577,7 +508,7 @@ window.updateInfiniteGround = function () {
     window.updateGroundDebugVisuals();
 };
 
-// Position and toggle the two independent debug overlays (chunk wireframes and LOD tiers).
+// Position and toggle the two independent debug overlays (chunk cubes and LOD bounds).
 window.updateGroundDebugVisuals = function () {
     const gc = window.groundChunks;
     if (!gc || !gc.debug) return;
@@ -595,48 +526,48 @@ window.updateGroundDebugVisuals = function () {
     const cy = gc.lastCY || 0;
     const cz = gc.lastCZ || 0;
     const anchorX = chunkToWorldOrigin(cx);
+    const anchorY = chunkToWorldOrigin(cy);
     const anchorZ = chunkToWorldOrigin(cz);
-    const fmt = (v) => v >= 1000000 ? (v / 1000000).toFixed(2).replace(/\.?0+$/, '') + 'M'
-        : v >= 1000 ? (v / 1000).toFixed(2).replace(/\.?0+$/, '') + 'k' : String(v);
 
     if (showChunks) {
+        // Wireframe CUBIC chunks (500^3) in a (2r+1)^3 volume around the camera's chunk.
+        // 12 edges per cube as line segments (24 vertices). Rebuilt only when the chunk
+        // anchor moves (and this function is only called on movement / toggle).
         const p = dbg.chunkLinePos;
         let n = 0;
-        let i = 0;
-        for (let dz = -r; dz <= r; dz++) {
-            for (let dx = -r; dx <= r; dx++) {
-                const c = anchorX + dx * size;
-                const d = anchorZ + dz * size;
-                const x0 = c - size * 0.5, x1 = c + size * 0.5;
-                const z0 = d - size * 0.5, z1 = d + size * 0.5;
-                const y = 0.3;
-                p[n++] = x0; p[n++] = y; p[n++] = z0; p[n++] = x1; p[n++] = y; p[n++] = z0;
-                p[n++] = x1; p[n++] = y; p[n++] = z0; p[n++] = x1; p[n++] = y; p[n++] = z1;
-                p[n++] = x1; p[n++] = y; p[n++] = z1; p[n++] = x0; p[n++] = y; p[n++] = z1;
-                p[n++] = x0; p[n++] = y; p[n++] = z1; p[n++] = x0; p[n++] = y; p[n++] = z0;
-                dbg.chunkFills[i].position.set(c, 0.12, d);
-                i++;
+        for (let dy = -r; dy <= r; dy++) {
+            const y0 = anchorY + (dy - 0.5) * size;
+            const y1 = anchorY + (dy + 0.5) * size;
+            for (let dz = -r; dz <= r; dz++) {
+                const z0 = anchorZ + (dz - 0.5) * size;
+                const z1 = anchorZ + (dz + 0.5) * size;
+                for (let dx = -r; dx <= r; dx++) {
+                    const x0 = anchorX + (dx - 0.5) * size;
+                    const x1 = anchorX + (dx + 0.5) * size;
+                    // bottom rectangle
+                    p[n++]=x0; p[n++]=y0; p[n++]=z0;  p[n++]=x1; p[n++]=y0; p[n++]=z0;
+                    p[n++]=x1; p[n++]=y0; p[n++]=z0;  p[n++]=x1; p[n++]=y0; p[n++]=z1;
+                    p[n++]=x1; p[n++]=y0; p[n++]=z1;  p[n++]=x0; p[n++]=y0; p[n++]=z1;
+                    p[n++]=x0; p[n++]=y0; p[n++]=z1;  p[n++]=x0; p[n++]=y0; p[n++]=z0;
+                    // top rectangle
+                    p[n++]=x0; p[n++]=y1; p[n++]=z0;  p[n++]=x1; p[n++]=y1; p[n++]=z0;
+                    p[n++]=x1; p[n++]=y1; p[n++]=z0;  p[n++]=x1; p[n++]=y1; p[n++]=z1;
+                    p[n++]=x1; p[n++]=y1; p[n++]=z1;  p[n++]=x0; p[n++]=y1; p[n++]=z1;
+                    p[n++]=x0; p[n++]=y1; p[n++]=z1;  p[n++]=x0; p[n++]=y1; p[n++]=z0;
+                    // vertical edges
+                    p[n++]=x0; p[n++]=y0; p[n++]=z0;  p[n++]=x0; p[n++]=y1; p[n++]=z0;
+                    p[n++]=x1; p[n++]=y0; p[n++]=z0;  p[n++]=x1; p[n++]=y1; p[n++]=z0;
+                    p[n++]=x1; p[n++]=y0; p[n++]=z1;  p[n++]=x1; p[n++]=y1; p[n++]=z1;
+                    p[n++]=x0; p[n++]=y0; p[n++]=z1;  p[n++]=x0; p[n++]=y1; p[n++]=z1;
+                }
             }
         }
         dbg.chunkLines.geometry.attributes.position.needsUpdate = true;
-        dbg.chunkLabel.position.set(anchorX, 0.5, anchorZ + 380);
-        dbg.drawLabel(dbg.chunkLabel, `Chunk (${cx}, ${cy}, ${cz}) · ${size}u`);
     }
 
     if (showLODs) {
-        const fineHalf = (r + 0.5) * size;
-        dbg.lodFills[0][0].position.set(anchorX, 0.08, anchorZ);
-        dbg.drawLabel(dbg.lodLabels[0], `LOD0 · full (0–${fmt(fineHalf)})`);
-        dbg.lodLabels[0].position.set(anchorX, 0.4, anchorZ - fineHalf * 0.45);
-        for (let k = 0; k < gc.rings.length; k++) {
-            const ring = gc.rings[k];
-            for (let j = 0; j < ring.meshes.length; j++) {
-                const m = ring.meshes[j];
-                dbg.lodFills[k + 1][j].position.set(anchorX + m.userData.offsetX, 0.08, anchorZ + m.userData.offsetZ);
-            }
-            const mid = (ring.innerHalf + ring.outerHalf) * 0.5;
-            dbg.drawLabel(dbg.lodLabels[k + 1], `LOD${k + 1} · ${fmt(ring.innerHalf)}–${fmt(ring.outerHalf)}`);
-            dbg.lodLabels[k + 1].position.set(anchorX + mid, 0.4 + (k + 1) * 0.02, anchorZ);
+        for (let k = 0; k < dbg.lodOutlines.length; k++) {
+            dbg.lodOutlines[k].position.set(anchorX, 0.15 + k * 0.01, anchorZ);
         }
     }
 };
