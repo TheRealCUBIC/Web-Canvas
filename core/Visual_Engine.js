@@ -390,16 +390,21 @@ function createGroundSystem(settings) {
     window.scene.add(chunkDebugGroup);
     window.scene.add(lodDebugGroup);
 
-    // Chunk debug (Minecraft F3+G style): bright cyan chunk-boundary grid on the floor
-    // plus vertical corner posts one chunk tall, showing the cubic 500^3 chunk extent
-    // without a cluttered stack of full cube cages. No fills or labels.
+    // Chunk debug (Minecraft F3+G style, cubic-aware):
+    //  - cyan: surrounding chunk-boundary grid + outer vertical corner posts
+    //  - bright yellow: 4 vertical edges of the cubic chunk the camera is inside
+    //  - dark yellow: top & bottom face outlines of that current chunk
+    //  - light yellow: Y-axis chunk grids (vertical + level squares) around it
     const gridCount = diameter + 1; // boundary lines per axis (6 for a 5x5 chunk area)
-    const segmentCount = gridCount * 2 + gridCount * gridCount;
+    const outerPosts = gridCount * gridCount - (diameter - 1) ** 2; // 6x6 minus inner 4x4 = 20
+    const segmentCount = gridCount * 2 + outerPosts + 12 + 16 * 2 + 16; // 92
     const chunkLinePos = new Float32Array(segmentCount * 2 * 3);
+    const chunkLineCol = new Float32Array(segmentCount * 2 * 3);
     const chunkLineGeo = new THREE.BufferGeometry();
     chunkLineGeo.setAttribute('position', new THREE.BufferAttribute(chunkLinePos, 3));
+    chunkLineGeo.setAttribute('color', new THREE.BufferAttribute(chunkLineCol, 3));
     const chunkLines = new THREE.LineSegments(chunkLineGeo, new THREE.LineBasicMaterial({
-        color: 0x00e5ff, transparent: true, opacity: 0.95, depthTest: true, depthWrite: false
+        vertexColors: true, transparent: true, opacity: 0.98, depthTest: true, depthWrite: false
     }));
     chunkLines.renderOrder = 22;
     chunkLines.frustumCulled = false;
@@ -428,6 +433,7 @@ function createGroundSystem(settings) {
             lodGroup: lodDebugGroup,
             chunkLines,
             chunkLinePos,
+            chunkLineCol,
             segmentCount,
             lodOutlines
         },
@@ -525,39 +531,90 @@ window.updateGroundDebugVisuals = function () {
     const r = gc.radius;
     const diameter = r * 2 + 1;
     const cx = gc.lastCX || 0;
+    const cy = gc.lastCY || 0;
     const cz = gc.lastCZ || 0;
     const anchorX = chunkToWorldOrigin(cx);
+    const anchorY = chunkToWorldOrigin(cy);
     const anchorZ = chunkToWorldOrigin(cz);
 
     if (showChunks) {
-        // Minecraft-style chunk borders: shared boundary lines on the ground (drawn once
-        // per edge, not duplicated per chunk) plus a vertical corner post one cubic chunk
-        // tall at every boundary intersection.
         const p = dbg.chunkLinePos;
-        const yGround = 0.6; // just above the y=0 floor to avoid depth fighting
-        const yTop = size;   // one cubic chunk tall (500 units)
+        const colArr = dbg.chunkLineCol;
+        const hex = (h) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
+        const cyan = hex(0x00e5ff);       // surrounding chunk borders
+        const bright = hex(0xffeb3b);     // current cubic chunk (vertical edges)
+        const dark = hex(0xb87100);       // top & bottom of current chunk
+        const light = hex(0xffe082);      // Y-axis chunk grids around current chunk
+        let n = 0, o = 0;
+        const seg = (x0, y0, z0, x1, y1, z1, c) => {
+            p[n++] = x0; p[n++] = y0; p[n++] = z0;
+            p[n++] = x1; p[n++] = y1; p[n++] = z1;
+            colArr[o++] = c[0]; colArr[o++] = c[1]; colArr[o++] = c[2];
+            colArr[o++] = c[0]; colArr[o++] = c[1]; colArr[o++] = c[2];
+        };
+        const square = (x0, x1, z0, z1, y, c) => {
+            seg(x0, y, z0, x1, y, z0, c);
+            seg(x1, y, z0, x1, y, z1, c);
+            seg(x1, y, z1, x0, y, z1, c);
+            seg(x0, y, z1, x0, y, z0, c);
+        };
+
+        const yGround = 1.2; // just above the y=0 floor to avoid depth fighting
+        const yTop = Math.max(size, anchorY + size);
         const minX = anchorX - (r + 0.5) * size;
         const maxX = anchorX + (r + 0.5) * size;
         const minZ = anchorZ - (r + 0.5) * size;
         const maxZ = anchorZ + (r + 0.5) * size;
-        let n = 0;
+
+        // 1. Cyan F3+G ground grid across the fine-chunk area (shared edges only)
         for (let i = 0; i <= diameter; i++) {
             const bx = minX + i * size;
             const bz = minZ + i * size;
-            p[n++] = bx; p[n++] = yGround; p[n++] = minZ;
-            p[n++] = bx; p[n++] = yGround; p[n++] = maxZ;
-            p[n++] = minX; p[n++] = yGround; p[n++] = bz;
-            p[n++] = maxX; p[n++] = yGround; p[n++] = bz;
+            seg(bx, yGround, minZ, bx, yGround, maxZ, cyan);
+            seg(minX, yGround, bz, maxX, yGround, bz, cyan);
         }
+        // Cyan vertical posts on the outer ring of the grid (inner 4x4 is Y-axis yellow)
         for (let i = 0; i <= diameter; i++) {
-            const bx = minX + i * size;
             for (let j = 0; j <= diameter; j++) {
-                const bz = minZ + j * size;
-                p[n++] = bx; p[n++] = yGround; p[n++] = bz;
-                p[n++] = bx; p[n++] = yTop;    p[n++] = bz;
+                if (i > 0 && i < diameter && j > 0 && j < diameter) continue;
+                const bx = minX + i * size, bz = minZ + j * size;
+                seg(bx, yGround, bz, bx, yTop, bz, cyan);
             }
         }
+
+        // 2. Current cubic chunk (cx, cy, cz): bright yellow vertical edges,
+        //    darker yellow top and bottom face outlines
+        const x0 = anchorX, x1 = anchorX + size;
+        const y0 = anchorY, y1 = anchorY + size;
+        const z0 = anchorZ, z1 = anchorZ + size;
+        square(x0, x1, z0, z1, y0, dark);
+        square(x0, x1, z0, z1, y1, dark);
+        seg(x0, y0, z0, x0, y1, z0, bright);
+        seg(x1, y0, z0, x1, y1, z0, bright);
+        seg(x1, y0, z1, x1, y1, z1, bright);
+        seg(x0, y0, z1, x0, y1, z1, bright);
+
+        // 3. Lighter yellow Y-axis chunk grids around the current chunk:
+        //    3x3 chunk neighborhood, vertical corner lines above & below the current
+        //    Y band plus horizontal level squares at each Y chunk boundary.
+        const nx0 = x0 - size, nx1 = x1 + size;
+        const nz0 = z0 - size, nz1 = z1 + size;
+        const yBelow = y0 - size, yAbove = y1 + size;
+        for (let i = 0; i <= 3; i++) {
+            const bx = nx0 + i * size;
+            for (let j = 0; j <= 3; j++) {
+                const bz = nz0 + j * size;
+                seg(bx, yBelow, bz, bx, y0, bz, light);
+                seg(bx, y1, bz, bx, yAbove, bz, light);
+            }
+        }
+        square(nx0, nx1, nz0, nz1, yBelow, light);
+        square(nx0, nx1, nz0, nz1, y0, light);
+        square(nx0, nx1, nz0, nz1, y1, light);
+        square(nx0, nx1, nz0, nz1, yAbove, light);
+
         dbg.chunkLines.geometry.attributes.position.needsUpdate = true;
+        dbg.chunkLines.geometry.attributes.color.needsUpdate = true;
     }
 
     if (showLODs) {
