@@ -50,24 +50,30 @@ canvas {
     opacity: 1;
 }
 
+body.intro-active,
+body.intro-active canvas {
+    cursor: default;
+}
+
 #intro-menu .intro-menu-inner {
     position: relative;
     z-index: 1;
     width: 50%;
     height: 100%;
-    padding: clamp(16px, 5vh, 64px) clamp(18px, 4vw, 72px);
+    padding: 6px clamp(18px, 4vw, 72px) clamp(16px, 4vh, 48px);
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    justify-content: center;
+    justify-content: flex-start;
     align-items: flex-start;
-    gap: clamp(14px, 3vh, 34px);
-    overflow: hidden;
+    gap: clamp(14px, 2.4vh, 30px);
+    overflow: visible;
 }
 
 #intro-logo {
     display: block;
-    width: min(92%, 700px);
+    width: min(185%, 1400px);
+    max-width: none;
     height: auto;
     opacity: 0;
     transform: translateX(-120%);
@@ -88,20 +94,21 @@ canvas {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: clamp(7px, 1.5vh, 14px);
+    gap: clamp(14px, 2.8vh, 28px);
     width: 100%;
 }
 
 .intro-button {
     --intro-delay: 0s;
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     min-width: clamp(210px, 20vw, 330px);
-    padding: clamp(8px, 1.45vh, 14px) clamp(16px, 2vw, 28px);
+    padding: clamp(9px, 1.5vh, 15px) clamp(18px, 2.1vw, 30px);
     box-sizing: border-box;
     background-color: rgba(8, 16, 28, 0.74);
-    border: 2px solid rgba(185, 215, 255, 0.55);
+    border: none;
     color: #f2f7ff;
     font-family: 'Minecraft', cursive;
     font-size: clamp(0.78rem, 1.2vw, 1.1rem);
@@ -118,11 +125,45 @@ canvas {
         transform 0.75s cubic-bezier(0.16, 0.84, 0.28, 1) var(--intro-delay),
         opacity 0.65s ease-out var(--intro-delay),
         background-color 0.18s ease 0s,
-        border-color 0.18s ease 0s,
         box-shadow 0.18s ease 0s;
     pointer-events: none;
     will-change: transform, opacity;
     -webkit-tap-highlight-color: transparent;
+}
+
+.intro-corner {
+    position: absolute;
+    width: clamp(14px, 1.5vw, 20px);
+    height: clamp(14px, 1.5vw, 20px);
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
+    pointer-events: none;
+}
+
+.intro-corner.top-left {
+    top: 0;
+    left: 0;
+    background-image: url('assests/images/header/L_corner_of_the_selected.webp');
+}
+
+.intro-corner.top-right {
+    top: 0;
+    right: 0;
+    background-image: url('assests/images/header/R_corner_of_the_selected.webp');
+}
+
+.intro-corner.bottom-left {
+    bottom: 0;
+    left: 0;
+    background-image: url('assests/images/header/R_corner_of_the_selected.webp');
+    transform: rotate(180deg);
+}
+
+.intro-corner.bottom-right {
+    bottom: 0;
+    right: 0;
+    background-image: url('assests/images/header/L_corner_of_the_selected.webp');
+    transform: rotate(180deg);
 }
 
 #intro-menu.is-visible .intro-button {
@@ -139,7 +180,6 @@ canvas {
 
 #intro-menu.is-visible .intro-button:hover {
     background-color: rgba(24, 44, 70, 0.88);
-    border-color: rgba(220, 240, 255, 0.92);
     box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35), 0 10px 26px rgba(0, 0, 0, 0.36);
 }
 
@@ -153,14 +193,13 @@ canvas {
     background-color: rgba(35, 60, 90, 0.92);
 }
 
-/* Keep the HUD out of the cinematic intro; it fades back in once you enter. */
+/* Keep the FPS HUD out of the cinematic intro; the version UI stays visible in the menu. */
 #fps-container,
 #version-text {
     transition: opacity 0.4s ease;
 }
 
-body.intro-active #fps-container,
-body.intro-active #version-text {
+body.intro-active #fps-container {
     opacity: 0;
     pointer-events: none;
 }
@@ -168,16 +207,16 @@ body.intro-active #version-text {
 @media (max-width: 950px), (max-height: 560px) {
     #intro-menu .intro-menu-inner {
         width: 50%;
-        padding: 12px 16px;
+        padding: 4px 16px 12px;
         gap: 10px;
     }
 
     #intro-logo {
-        width: 98%;
+        width: min(196%, 1400px);
     }
 
     #intro-buttons {
-        gap: 5px;
+        gap: clamp(8px, 2vh, 14px);
     }
 
     .intro-button {
@@ -185,7 +224,11 @@ body.intro-active #version-text {
         min-width: 0;
         padding: 6px 10px;
         font-size: clamp(10px, 2.7vh, 0.95rem);
-        border-width: 1.5px;
+    }
+
+    .intro-corner {
+        width: 12px;
+        height: 12px;
     }
 }
 

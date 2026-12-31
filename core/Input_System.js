@@ -90,8 +90,28 @@ window.isGameFocused = function () {
     return !!(window.isPointerLocked || (window.isFullscreenActive() && !window.isMobileDevice()));
 };
 
+// Captures Escape while fullscreen so it opens the pause menu instead of leaving
+// fullscreen/focus. F11 remains the browser-owned way in/out of fullscreen.
+window.lockGameKeyboard = function () {
+    if (!navigator.keyboard || typeof navigator.keyboard.lock !== 'function') return;
+    try {
+        const p = navigator.keyboard.lock(['Escape']);
+        if (p && typeof p.catch === 'function') p.catch(() => null);
+    } catch (e) { }
+};
+
+window.unlockGameKeyboard = function () {
+    if (!navigator.keyboard || typeof navigator.keyboard.unlock !== 'function') return;
+    try {
+        navigator.keyboard.unlock();
+    } catch (e) { }
+};
+
 window.requestGameFullscreen = function () {
-    if (window.isFullscreenActive()) return Promise.resolve();
+    if (window.isFullscreenActive()) {
+        window.lockGameKeyboard();
+        return Promise.resolve();
+    }
     const element = document.documentElement || document.body;
     try {
         let p;
@@ -99,7 +119,12 @@ window.requestGameFullscreen = function () {
         else if (element.webkitRequestFullscreen) p = element.webkitRequestFullscreen();
         else if (element.mozRequestFullScreen) p = element.mozRequestFullScreen();
         else if (element.msRequestFullscreen) p = element.msRequestFullscreen();
-        if (p && typeof p.catch === 'function') return p.catch((e) => console.warn('Fullscreen request failed:', e));
+        if (p && typeof p.then === 'function') {
+            return p.then(() => {
+                window.lockGameKeyboard();
+            }).catch((e) => console.warn('Fullscreen request failed:', e));
+        }
+        window.lockGameKeyboard();
         return Promise.resolve();
     } catch (e) {
         console.warn('Fullscreen request failed:', e);
@@ -235,10 +260,15 @@ function onWindowResize() {
 }
 
 function handleFullscreenChange() {
-    // If the user exits fullscreen (F11/ESC at browser level), also release pointer lock
-    // so focus is truly "out" of the game.
-    if (!window.isFullscreenActive() && window.isPointerLocked) {
-        window.exitGamePointerLock();
+    if (window.isFullscreenActive()) {
+        window.lockGameKeyboard();
+    } else {
+        window.unlockGameKeyboard();
+        // Exiting fullscreen (F11 or browser-level) releases pointer lock and pauses.
+        if (window.isPointerLocked) window.exitGamePointerLock();
+        if (window.isPlayerControlEnabled && window.pauseIntroSequence) {
+            window.pauseIntroSequence();
+        }
     }
     if (window.updateMobileControlsVisibility) {
         window.updateMobileControlsVisibility();
@@ -355,8 +385,8 @@ function onKeyDown(event) {
     const gameFocused = window.isGameFocused && window.isGameFocused();
     const typing = isTypingTarget(event.target);
     if (gameFocused && !typing && event.code !== 'F11' && event.key !== 'F11') {
-        // Let Escape reach the browser so it can exit fullscreen (F11 also works).
-        if (event.code !== 'Escape') event.preventDefault();
+        // F11 is the only browser-level focus/fullscreen control.
+        event.preventDefault();
     }
 
     // Don't capture game controls while typing in an actual input field.
@@ -378,13 +408,13 @@ function onKeyDown(event) {
     notifyInputTypeChange('keyboard');
 
     if (event.code === 'Escape') {
-        // In fullscreen game-focus mode, F11 is the intended in/out control.
-        // (Browsers may still exit fullscreen on Esc themselves; fullscreenchange will sync state.)
-        if (window.isFullscreenActive && window.isFullscreenActive()) {
-            return;
-        }
-        window.exitGamePointerLock();
+        // Escape only opens the in-game pause menu (a variant of the main menu).
+        // Stay in fullscreen/focus: F11 is the only way out.
+        event.preventDefault();
+        window.keysPressed['Escape'] = false;
         if (window.pauseIntroSequence) window.pauseIntroSequence();
+        if (window.isPointerLocked) window.exitGamePointerLock();
+        return;
     }
 }
 
@@ -392,7 +422,7 @@ function onKeyUp(event) {
     if (!window.isLandscape) return;
     const gameFocused = window.isGameFocused && window.isGameFocused();
     if (gameFocused && event.code !== 'F11' && event.key !== 'F11') {
-        if (event.code !== 'Escape') event.preventDefault();
+        event.preventDefault();
     }
     if (isTypingTarget(event.target)) return;
     window.keysPressed[event.code] = false;
@@ -409,8 +439,8 @@ function onPointerLockChange() {
     } else {
         const wasLocked = window.isPointerLocked;
         window.isPointerLocked = false;
-        window.renderer.domElement.style.cursor = 'grab';
-        // Losing pointer lock during gameplay (e.g. Esc) pauses into the intro menu.
+        window.renderer.domElement.style.cursor = window.isPlayerControlEnabled ? 'grab' : 'default';
+        // Losing pointer lock during gameplay (e.g. browser-level exit) pauses into the menu.
         if (wasLocked && window.isPlayerControlEnabled && window.pauseIntroSequence) {
             window.pauseIntroSequence();
         }

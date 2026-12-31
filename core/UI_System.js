@@ -137,6 +137,12 @@ function setupIntroMenuListeners() {
     }
 }
 
+window.setIntroMenuMode = function (isPauseMenu) {
+    if (!introEnterButton) return;
+    const label = introEnterButton.querySelector('.intro-button-label') || introEnterButton;
+    label.textContent = isPauseMenu ? 'Return to Your Canvas' : 'Enter Your Canvas';
+};
+
 window.showIntroMenu = function () {
     if (!introMenuElement) return;
     introMenuElement.classList.add('is-visible');
@@ -455,7 +461,8 @@ window.updateGamepadSpriteDisplays = function () {
 
 window.updateCursorVisibility = function () {
     if (window.isPointerLocked) renderer.domElement.style.cursor = 'none';
-    else if (window.isGamepadConnected && window.isGamepadConnected() && window.isPlayerControlEnabled && !window.isMouseActive) {
+    else if (window.isIntroSequenceActive || !window.isPlayerControlEnabled) renderer.domElement.style.cursor = 'default';
+    else if (window.isGamepadConnected && window.isGamepadConnected() && !window.isMouseActive) {
         renderer.domElement.style.cursor = 'none';
     } else renderer.domElement.style.cursor = 'grab';
 }

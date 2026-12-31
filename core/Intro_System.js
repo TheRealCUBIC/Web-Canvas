@@ -6,13 +6,16 @@
 
 (function () {
     // Camera intro: starts directly above the origin looking straight down, then spirals
-    // outward while continuously orbiting clockwise around the vertical beam at (0, 0).
+    // outward around the vertical beam at (0, 0) while panning up 90 degrees to level.
     const INTRO_CAMERA = Object.freeze({
-        startY: 5.0,                 // Start pose y=5 (reconciles the "2 -> 10" rise as 5 -> 10)
-        endY: 10.0,                  // Slowly rise to this height
-        endRadius: 30.0,             // Move this far away from the middle
+        startY: 5.0,                 // Starting height above the ground
+        endY: 25.0,                  // Further up from 10 to 25
+        endRadius: 80.0,             // Previous 30, then 50 farther from the middle
         startAngle: Math.PI / 2,     // Matches the top-down initial orientation at radius 0
-        angularSpeed: (Math.PI * 2) / 6, // Clockwise, one full turn every 6 seconds (always spinning)
+        angularSpeed: (Math.PI * 2) / 12, // Clockwise, 2x slower spin (one turn every 12 seconds)
+        moveSpeedMultiplier: 1.5,    // Outward travel + pan up happen ~1.5x faster
+        panUpAngle: Math.PI / 2,     // Pitches from straight down (-90 deg) up 90 deg to level (0 deg)
+        groundStartDelay: 1.5,       // Camera starts this many seconds before the ground/sky reveal
         menuRevealProgress: 0.5,     // Logo/buttons appear halfway through the intro
         enterDuration: 1.35          // Smooth orbit -> player camera transition
     });
@@ -22,6 +25,9 @@
         phase: 'idle', // idle | intro | menu | entering | paused | done
         elapsed: 0,
         duration: 0,
+        moveDuration: 0,
+        groundDelay: 0,
+        groundStarted: true,
         menuShown: false,
         enter: null
     };
@@ -66,32 +72,29 @@
         if (window.isNoClipActive) window.isNoClipActive = false;
     }
 
-    // Orbit pose for a given elapsed time. Radius/height ease over the intro duration,
-    // while the clockwise spin keeps running at a constant angular speed (even while the
-    // menu waits for a click). The camera always points at the beam base at (0, 0, 0).
+    // Orbit pose for a given elapsed time. Radius/height/pan ease over the faster travel
+    // duration, while the clockwise spin keeps running at a constant angular speed (even
+    // while the menu waits for a click). Yaw tracks the beam at the origin; pitch pans up
+    // by exactly 90 degrees from straight down (-90 deg) to level (0 deg).
     function applyOrbitPose(elapsed) {
         const cam = window.camera;
         if (!cam) return;
-        const duration = sequence.duration;
+        const duration = sequence.moveDuration || sequence.duration;
         const progress = duration > 0 ? clamp01(elapsed / duration) : 1;
         const travel = smoothstep01(progress);
         const radius = INTRO_CAMERA.endRadius * travel;
         const height = INTRO_CAMERA.startY + (INTRO_CAMERA.endY - INTRO_CAMERA.startY) * travel;
         const angle = INTRO_CAMERA.startAngle + INTRO_CAMERA.angularSpeed * elapsed;
+        const yaw = Math.PI / 2 - angle; // Faces the vertical beam at the origin
+        const pitch = -INTRO_CAMERA.panUpAngle * (1 - travel);
 
-        if (radius < 1e-4) {
-            cam.position.set(0, height, 0);
-            cam.rotation.order = 'YXZ';
-            cam.rotation.set(-Math.PI / 2, 0, 0, 'YXZ');
-        } else {
-            cam.position.set(
-                Math.cos(angle) * radius,
-                height,
-                Math.sin(angle) * radius
-            );
-            cam.up.set(0, 1, 0);
-            cam.lookAt(0, 0, 0);
-        }
+        cam.position.set(
+            Math.cos(angle) * radius,
+            height,
+            Math.sin(angle) * radius
+        );
+        cam.rotation.order = 'YXZ';
+        cam.rotation.set(pitch, yaw, 0, 'YXZ');
     }
 
     function setPlayerControlEnabled(enabled) {
@@ -106,21 +109,32 @@
         sequence.phase = 'intro';
         sequence.elapsed = 0;
         sequence.duration = 0;
+        sequence.moveDuration = 0;
+        sequence.groundDelay = 0;
+        sequence.groundStarted = true;
         sequence.menuShown = false;
         sequence.enter = null;
         window.isIntroSequenceActive = true;
         setPlayerControlEnabled(false);
         setBodyIntroMode(true);
+        if (window.setIntroMenuMode) window.setIntroMenuMode(false);
         if (window.hideIntroMenu) window.hideIntroMenu();
         if (window.updateMobileControlsVisibility) window.updateMobileControlsVisibility();
         resetPlayerAndCameraForIntro();
 
         const playIntro = !window.gameSettings || window.gameSettings.playIntroOnLoad !== false;
         if (playIntro && window.startIntroAnimation) {
-            // Run the existing settings-driven grid wave + sky reveal alongside the camera orbit.
+            // Run the existing settings-driven grid wave + sky reveal after a camera-only
+            // lead-in: the camera starts first while the ground and sky hold their blank
+            // starting state, then the rest of the intro unfolds.
             window.startIntroAnimation();
             const introState = window.__introState;
-            sequence.duration = Math.max(1, introState && introState.duration ? introState.duration : 5);
+            const animDuration = Math.max(1, introState && introState.duration ? introState.duration : 5);
+            sequence.groundDelay = INTRO_CAMERA.groundStartDelay;
+            sequence.groundStarted = false;
+            sequence.duration = animDuration + sequence.groundDelay;
+            sequence.moveDuration = Math.max(0.1, animDuration / INTRO_CAMERA.moveSpeedMultiplier);
+            if (introState) introState.active = false;
         } else {
             // Wave/sky intro disabled in settings: skip that reveal but keep the camera
             // orbit/title intro and show the full sky immediately.
@@ -129,6 +143,7 @@
                 ? Number(window.gameSettings.introAnimation.duration)
                 : 5;
             sequence.duration = Math.max(1, isFinite(base) ? base : 5);
+            sequence.moveDuration = Math.max(0.1, sequence.duration / INTRO_CAMERA.moveSpeedMultiplier);
         }
         applyOrbitPose(0);
 
@@ -149,6 +164,14 @@
         const dt = Math.max(0, deltaTime || 0);
         if (sequence.phase === 'intro' || sequence.phase === 'menu') {
             sequence.elapsed += dt;
+
+            // The camera gets a head start: hold the ground/sky reveal at its blank
+            // starting state until the lead-in finishes, then let it play.
+            if (!sequence.groundStarted && sequence.elapsed >= sequence.groundDelay) {
+                sequence.groundStarted = true;
+                if (window.__introState) window.__introState.active = true;
+            }
+
             applyOrbitPose(sequence.elapsed);
 
             if (!sequence.menuShown && sequence.duration > 0 &&
@@ -242,7 +265,7 @@
         if (window.hideIntroMenu) window.hideIntroMenu();
     };
 
-    // Re-show the menu over the current player view (replacement for the old pause screen).
+    // Re-show the menu over the current player view (in-game pause menu = main menu variant).
     window.pauseIntroSequence = function () {
         if (sequence.phase !== 'done') return;
         sequence.phase = 'paused';
@@ -256,6 +279,7 @@
             if (window.player.velocity) window.player.velocity.set(0, 0, 0);
             window.player.onGround = true;
         }
+        if (window.setIntroMenuMode) window.setIntroMenuMode(true);
         if (window.showIntroMenu) window.showIntroMenu();
         if (window.updateMobileControlsVisibility) window.updateMobileControlsVisibility();
         if (window.updateCursorVisibility) window.updateCursorVisibility();
