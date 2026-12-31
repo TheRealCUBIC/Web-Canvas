@@ -10,7 +10,10 @@ function initVisuals(settings) {
     }
 
     // 2. Camera - Attach to window
-    window.camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 2000);
+    // Far matches the world border (1,000,000) so the floor reaches the true geometric
+    // horizon instead of ending at a visible distance. Near is 0.5 (camera never gets
+    // closer than the player height of 5 to any surface) for better depth precision.
+    window.camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.5, 1000000);
     window.camera.position.set(0, 5.0, 0);
 
     // 3. Renderer - Attach to window
@@ -87,13 +90,14 @@ function initVisuals(settings) {
 // Cubic-chunk ground system (Minecraft-style addressing, infinite in X/Y/Z coords).
 // The world is partitioned into fixed-size chunks on all 3 axes (chunk coords are
 // tracked per-axis so the border/precision logic applies cubically). The rendered
-// ground is the floor plane (y = 0) tiled as a pool of XZ chunks that are recycled
-// around the camera — so the surface is endless in every direction you can travel,
-// while only nearby chunks are drawn (respecting camera.far) and far chunks use a
-// cheaper LOD material.
-const GROUND_CHUNK_SIZE = 500;   // world units per chunk (divides cleanly by default 20)
-const GROUND_CHUNK_RADIUS = 5;   // chunks around camera chunk (radius*size >= camera.far=2000)
-const GROUND_LOD_NEAR = 2;       // chunk-distance (Chebyshev) using full textured material
+// floor (y = 0) uses a clipmap: a 5x5 grid of fine 500-unit chunks near the camera,
+// surrounded by 5 non-overlapping LOD rings whose half-size quadruples each step
+// (1500 -> 6000 -> 24000 -> 96000 -> 384000 -> 1,536,000). That reaches past
+// camera.far (1,000,000) with only 45 meshes, so the white floor extends to the
+// true horizon in every direction while distant rings use a cheaper LOD material.
+const GROUND_CHUNK_SIZE = 500;   // world units per fine chunk (divides cleanly by default 20)
+const GROUND_LOD0_RADIUS = 2;    // 5x5 fine chunks around anchor => half-size 3*500 = 1500
+const GROUND_LOD_RINGS = 5;      // outer half-size = 1500 * 4^5 = 1,536,000
 
 function worldToChunkCoord(v) {
     return Math.floor(v / GROUND_CHUNK_SIZE);
@@ -309,60 +313,92 @@ function createGroundSystem(settings) {
     const groundMaterialFull = makeGroundMaterial(true);   // LOD0: textured 2D + procedural
     const groundMaterialSimple = makeGroundMaterial(false); // LOD1: procedural only (cheaper, far chunks)
 
-    // Chunk pool: (2*R+1)^2 floor chunks recycled around the camera (cubic coords tracked on X/Y/Z).
-    const diameter = GROUND_CHUNK_RADIUS * 2 + 1;
-    const chunkCount = diameter * diameter;
+    const makePlane = (width, depth, material) => {
+        const geo = new THREE.PlaneGeometry(width, depth);
+        geo.rotateX(-Math.PI / 2);
+        const m = new THREE.Mesh(geo, material);
+        m.receiveShadow = true;
+        m.frustumCulled = true;
+        m.visible = false;
+        window.scene.add(m);
+        return m;
+    };
+
+    // LOD0: 5x5 fine chunks (25 meshes)
+    const diameter = GROUND_LOD0_RADIUS * 2 + 1;
     const chunkGeometry = new THREE.PlaneGeometry(GROUND_CHUNK_SIZE, GROUND_CHUNK_SIZE);
     chunkGeometry.rotateX(-Math.PI / 2);
-
-    const chunks = [];
-    for (let i = 0; i < chunkCount; i++) {
+    const fineChunks = [];
+    for (let i = 0; i < diameter * diameter; i++) {
         const m = new THREE.Mesh(chunkGeometry, groundMaterialFull);
         m.receiveShadow = true;
-        m.frustumCulled = true; // chunks have real bounds; let the renderer skip offscreen ones
-        m.matrixAutoUpdate = true;
+        m.frustumCulled = true;
         m.visible = false;
-        m.userData.chunkKey = '';
         window.scene.add(m);
-        chunks.push(m);
+        fineChunks.push(m);
     }
+
+    // LOD1..LOD5: four non-overlapping rectangles per annulus (inner H -> outer 4H).
+    // Together with the 5x5 fine square they tile the entire floor with zero overlap.
+    const rings = [];
+    let innerHalf = (GROUND_LOD0_RADIUS + 1) * GROUND_CHUNK_SIZE; // 1500
+    for (let k = 0; k < GROUND_LOD_RINGS; k++) {
+        const outerHalf = innerHalf * 4;
+        const band = outerHalf - innerHalf;
+        const strips = [
+            // [offsetX, offsetZ, width, depth]
+            [0, -(innerHalf + outerHalf) * 0.5, outerHalf * 2, band],       // north
+            [0,  (innerHalf + outerHalf) * 0.5, outerHalf * 2, band],       // south
+            [-(innerHalf + outerHalf) * 0.5, 0, band, innerHalf * 2],       // west
+            [ (innerHalf + outerHalf) * 0.5, 0, band, innerHalf * 2]        // east
+        ];
+        const meshes = strips.map(([ox, oz, w, d]) => {
+            const m = makePlane(w, d, groundMaterialSimple);
+            m.userData.offsetX = ox;
+            m.userData.offsetZ = oz;
+            return m;
+        });
+        rings.push({ innerHalf, outerHalf, meshes });
+        innerHalf = outerHalf;
+    }
+
+    const allMeshes = fineChunks.concat(...rings.map(r => r.meshes));
 
     window.groundChunks = {
         size: GROUND_CHUNK_SIZE,
-        radius: GROUND_CHUNK_RADIUS,
-        near: GROUND_LOD_NEAR,
-        chunks,
+        radius: GROUND_LOD0_RADIUS,
+        rings,
+        chunks: allMeshes,
+        fineChunks,
         materialFull: groundMaterialFull,
         materialSimple: groundMaterialSimple,
-        // last camera chunk (cubic addressing: X, Y, Z)
         lastCX: null,
         lastCY: null,
         lastCZ: null
     };
 
     // Compatibility aliases (existing code reads material/userData.gridUniforms off these)
-    window.ground = chunks[0];
-    window.groundTextureMesh = chunks[0];
-    // Expose uniforms on window.ground.material.userData.gridUniforms (same object)
+    window.ground = fineChunks[0];
+    window.groundTextureMesh = fineChunks[0];
     window.instancedGridGroup = new THREE.Group();
     window.scene.add(window.instancedGridGroup);
 
     updateTextureSize(settings);
     updateGridTransition(settings);
-    // Initial chunk placement happens on the first animate() frame via
+    // Initial placement happens on the first animate() frame via
     // window.updateInfiniteGround().
 }
 
-// Recycle the XZ ground-chunk pool around the camera. Chunks are addressed cubically
-// (cx,cy,cz) so the system is infinite in X/Y/Z; only the y=0 floor plane is rendered
-// (this world has a single ground surface). Far chunks use a cheaper LOD material.
+// Recenter the cubic-chunk clipmap around the camera. The shader derives the pattern
+// from world XZ, so moving the meshes never makes it swim; it only guarantees floor
+// geometry exists all the way to camera.far (the visible horizon).
 window.updateInfiniteGround = function () {
     const cam = window.camera;
     const gc = window.groundChunks;
     if (!cam || !gc) return;
 
     const size = gc.size;
-    const radius = gc.radius;
+    const r = gc.radius;
     const cx = worldToChunkCoord(cam.position.x);
     const cy = worldToChunkCoord(cam.position.y); // cubic Y tracking (vertical chunk coord)
     const cz = worldToChunkCoord(cam.position.z);
@@ -370,36 +406,42 @@ window.updateInfiniteGround = function () {
     const movedChunk = !(cx === gc.lastCX && cy === gc.lastCY && cz === gc.lastCZ);
     gc.lastCX = cx; gc.lastCY = cy; gc.lastCZ = cz;
 
-    // Determine LOD/material mode once per update (cheap). When 2D texture blending or
-    // the intro wave is active, every visible chunk needs the full textured material so
-    // the pattern is consistent across the whole floor.
+    // When 2D texture blending or the intro wave is active, every tier needs the full
+    // textured material so the pattern is consistent across the whole floor. Otherwise
+    // distant rings use the cheaper procedural-only LOD (distance fade hides detail).
     const uniforms = gc.materialFull.userData.gridUniforms;
     const needsTexture = (uniforms.uTransition.value > 0.01) || (uniforms.uIntroEndRadius.value > 0.0);
     const needsRefresh = movedChunk || needsTexture !== gc._lastNeedsTexture;
     gc._lastNeedsTexture = needsTexture;
     if (!needsRefresh) return;
 
+    const anchorX = chunkToWorldOrigin(cx);
+    const anchorZ = chunkToWorldOrigin(cz);
+
     let i = 0;
-    for (let dz = -radius; dz <= radius; dz++) {
-        for (let dx = -radius; dx <= radius; dx++) {
+    for (let dz = -r; dz <= r; dz++) {
+        for (let dx = -r; dx <= r; dx++) {
             const chunkX = cx + dx;
             const chunkZ = cz + dz;
-            const m = gc.chunks[i++];
-            if (!m) continue;
-            const wx = chunkToWorldOrigin(chunkX) + size * 0.5;
-            const wz = chunkToWorldOrigin(chunkZ) + size * 0.5;
-            m.position.set(wx, 0, wz);
-
-            // LOD: near chunks get the full textured+procedural material; far chunks get
-            // the cheaper procedural-only material (distance fade hides line detail anyway).
-            const dist = Math.max(Math.abs(dx), Math.abs(dz)); // Chebyshev chunk distance
-            const wantFull = needsTexture || dist <= gc.near;
-            const targetMat = wantFull ? gc.materialFull : gc.materialSimple;
-            if (m.material !== targetMat) m.material = targetMat;
-
+            const m = gc.fineChunks[i++];
+            m.position.set(anchorX + (dx + 0.5) * size, 0, anchorZ + (dz + 0.5) * size);
+            m.material = gc.materialFull;
             m.visible = true;
-            m.userData.chunkKey = chunkX + ',' + cy + ',' + chunkZ; // cubic chunk address
+            m.userData.chunkKey = chunkX + ',' + cy + ',' + chunkZ;
             m.userData.chunkCoord = { x: chunkX, y: cy, z: chunkZ };
+        }
+    }
+
+    for (let k = 0; k < gc.rings.length; k++) {
+        const ring = gc.rings[k];
+        const mat = needsTexture ? gc.materialFull : gc.materialSimple;
+        for (let j = 0; j < ring.meshes.length; j++) {
+            const m = ring.meshes[j];
+            m.position.set(anchorX + m.userData.offsetX, 0, anchorZ + m.userData.offsetZ);
+            if (m.material !== mat) m.material = mat;
+            m.visible = true;
+            m.userData.chunkKey = (k + 1) + ':' + cx + ',' + cy + ',' + cz;
+            m.userData.chunkCoord = { x: cx, y: cy, z: cz, lod: k + 1 };
         }
     }
 };
