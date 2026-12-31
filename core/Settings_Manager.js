@@ -118,6 +118,19 @@ window.loadSettings = function () {
             localStorage.setItem('blankCanvasNoClipSpeedV2', '1');
         }
 
+        // One-time upgrade: older saves still had the early grid fade defaults
+        // (0.05 / 0.22) even after the grid fade was turned off by default
+        // (0.25 / 0.8). Update them and persist so reloads keep the new default.
+        if (!localStorage.getItem('blankCanvasGridFadeOffV2')) {
+            const gs = window.gameSettings;
+            if (Number(gs.gridFadeStart) === 0.05 && Number(gs.gridFadeEnd) === 0.22) {
+                gs.gridFadeStart = 0.25;
+                gs.gridFadeEnd = 0.8;
+            }
+            localStorage.setItem('blankCanvasGridFadeOffV2', '1');
+            localStorage.setItem('blankCanvasSettings', JSON.stringify(gs));
+        }
+
         // Apply Physics Settings to Global Variables used by Movement_System
         if (typeof window.PM_ACCEL !== 'undefined') {
             window.PM_ACCEL = window.gameSettings.pm_accel;
