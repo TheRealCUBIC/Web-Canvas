@@ -98,6 +98,7 @@ function initVisuals(settings) {
 const GROUND_CHUNK_SIZE = 500;   // world units per fine chunk (divides cleanly by default 20)
 const GROUND_LOD0_RADIUS = 2;    // 5x5 fine chunks => half-size (2 + 0.5) * 500 = 1250
 const GROUND_LOD_RINGS = 5;      // outer half-size = 1250 * 4^5 = 1,280,000
+const GROUND_DEBUG_Y_LAYERS = 2; // chunk debug shows 2 cubic chunks above & below current
 
 function worldToChunkCoord(v) {
     return Math.floor(v / GROUND_CHUNK_SIZE);
@@ -390,22 +391,88 @@ function createGroundSystem(settings) {
     window.scene.add(chunkDebugGroup);
     window.scene.add(lodDebugGroup);
 
-    // Chunk debug (Minecraft F3+G style, cubic-aware):
-    //  - cyan: surrounding chunk-boundary grid + outer vertical corner posts
-    //  - bright yellow: 4 vertical edges of the cubic chunk the camera is inside
+    // Chunk debug (cubic chunks, Minecraft F3+G inspired):
+    // Screen-space thick lines drawn on top of the floor so chunks above and below
+    // (through the ground) are always visible. A 5x5x5 lattice of 500^3 chunks is
+    // drawn around the camera's logical chunk (same coords as the dev overlay).
+    //  - cyan: all surrounding cubic chunk edges
+    //  - bright yellow: 4 vertical edges of the chunk the camera is inside
     //  - dark yellow: top & bottom face outlines of that current chunk
-    //  - light yellow: Y-axis chunk grids (vertical + level squares) around it
-    const gridCount = diameter + 1; // boundary lines per axis (6 for a 5x5 chunk area)
-    const outerPosts = gridCount * gridCount - (diameter - 1) ** 2; // 6x6 minus inner 4x4 = 20
-    const segmentCount = gridCount * 2 + outerPosts + 12 + 16 * 2 + 16; // 92
-    const chunkLinePos = new Float32Array(segmentCount * 2 * 3);
-    const chunkLineCol = new Float32Array(segmentCount * 2 * 3);
+    //  - light yellow: Y-axis neighbors (vertical edges of the current chunk column
+    //    above/below) and the horizontal chunk-level grids at the current chunk's
+    //    top and bottom Y levels around it
+    const gridCount = diameter + 1;                       // 6 boundary lines per axis
+    const yLevels = 2 * GROUND_DEBUG_Y_LAYERS + 1 + 1;    // 6 horizontal levels (5 cells)
+    const segmentCapacity = gridCount * gridCount * (yLevels - 1) // vertical edges, split per cell
+        + gridCount * 2 * (yLevels - 2)                           // full horizontal grids on other Y levels
+        + ((gridCount - 2) * 2 + 2 * 2 * 3) * 2;                  // split grids on bottom/top Y levels
+    const chunkLinePos = new Float32Array(segmentCapacity * 2 * 3); // scratch endpoints
+    const chunkLineCol = new Float32Array(segmentCapacity * 2 * 3); // scratch colors
+    const chunkLineAlpha = new Float32Array(segmentCapacity);       // scratch per-segment alpha
+    const chunkLineWidth = new Float32Array(segmentCapacity);       // scratch per-segment width scale
+    const ribbonPos = new Float32Array(segmentCapacity * 4 * 3);
+    const ribbonOther = new Float32Array(segmentCapacity * 4 * 3);
+    const ribbonSide = new Float32Array(segmentCapacity * 4);
+    const ribbonCol = new Float32Array(segmentCapacity * 4 * 3);
+    const ribbonAlpha = new Float32Array(segmentCapacity * 4);
+    const ribbonWidth = new Float32Array(segmentCapacity * 4);
+    const ribbonIndex = new Uint16Array(segmentCapacity * 6);
+    for (let i = 0; i < segmentCapacity; i++) {
+        const v = i * 4, k = i * 6;
+        ribbonSide[v] = -1; ribbonSide[v + 1] = 1;
+        ribbonSide[v + 2] = -1; ribbonSide[v + 3] = 1;
+        ribbonIndex[k] = v; ribbonIndex[k + 1] = v + 1; ribbonIndex[k + 2] = v + 2;
+        ribbonIndex[k + 3] = v + 2; ribbonIndex[k + 4] = v + 1; ribbonIndex[k + 5] = v + 3;
+    }
     const chunkLineGeo = new THREE.BufferGeometry();
-    chunkLineGeo.setAttribute('position', new THREE.BufferAttribute(chunkLinePos, 3));
-    chunkLineGeo.setAttribute('color', new THREE.BufferAttribute(chunkLineCol, 3));
-    const chunkLines = new THREE.LineSegments(chunkLineGeo, new THREE.LineBasicMaterial({
-        vertexColors: true, transparent: true, opacity: 0.98, depthTest: true, depthWrite: false
-    }));
+    chunkLineGeo.setAttribute('position', new THREE.BufferAttribute(ribbonPos, 3));
+    chunkLineGeo.setAttribute('aOther', new THREE.BufferAttribute(ribbonOther, 3));
+    chunkLineGeo.setAttribute('aSide', new THREE.BufferAttribute(ribbonSide, 1));
+    chunkLineGeo.setAttribute('aColor', new THREE.BufferAttribute(ribbonCol, 3));
+    chunkLineGeo.setAttribute('aAlpha', new THREE.BufferAttribute(ribbonAlpha, 1));
+    chunkLineGeo.setAttribute('aWidth', new THREE.BufferAttribute(ribbonWidth, 1));
+    chunkLineGeo.setIndex(new THREE.BufferAttribute(ribbonIndex, 1));
+    const chunkLineMaterial = new THREE.ShaderMaterial({
+        uniforms: {
+            uResolution: { value: new THREE.Vector2(window.renderer.domElement.width, window.renderer.domElement.height) },
+            uThickness: { value: 3.0 * window.renderer.getPixelRatio() }
+        },
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        vertexShader: `
+            attribute vec3 aOther;
+            attribute float aSide;
+            attribute vec3 aColor;
+            attribute float aAlpha;
+            attribute float aWidth;
+            uniform vec2 uResolution;
+            uniform float uThickness;
+            varying vec3 vColor;
+            varying float vAlpha;
+            void main() {
+                vColor = aColor;
+                vAlpha = aAlpha;
+                vec4 ca = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+                vec4 cb = projectionMatrix * modelViewMatrix * vec4( aOther, 1.0 );
+                vec2 delta = ( cb.xy / max( cb.w, 0.0001 ) - ca.xy / max( ca.w, 0.0001 ) ) * uResolution;
+                float len = length( delta );
+                vec2 dir = len > 0.0001 ? delta / len : vec2( 1.0, 0.0 );
+                vec2 perp = vec2( -dir.y, dir.x );
+                ca.xy += perp * aSide * uThickness * aWidth * ca.w / uResolution;
+                gl_Position = ca;
+            }
+        `,
+        fragmentShader: `
+            varying vec3 vColor;
+            varying float vAlpha;
+            void main() {
+                gl_FragColor = vec4( vColor, vAlpha );
+            }
+        `
+    });
+    const chunkLines = new THREE.Mesh(chunkLineGeo, chunkLineMaterial);
     chunkLines.renderOrder = 22;
     chunkLines.frustumCulled = false;
     chunkDebugGroup.add(chunkLines);
@@ -432,9 +499,18 @@ function createGroundSystem(settings) {
             chunkGroup: chunkDebugGroup,
             lodGroup: lodDebugGroup,
             chunkLines,
+            chunkLineMaterial,
             chunkLinePos,
             chunkLineCol,
-            segmentCount,
+            chunkLineAlpha,
+            chunkLineWidth,
+            ribbonPos,
+            ribbonOther,
+            ribbonCol,
+            ribbonAlpha,
+            ribbonWidth,
+            segmentCapacity,
+            segmentCount: 0,
             lodOutlines
         },
         lastCX: null,
@@ -530,9 +606,9 @@ window.updateGroundDebugVisuals = function () {
     const size = gc.size;
     const r = gc.radius;
     const diameter = r * 2 + 1;
-    const cx = gc.lastCX || 0;
-    const cy = gc.lastCY || 0;
-    const cz = gc.lastCZ || 0;
+    const cx = gc.lastCX ?? 0;
+    const cy = gc.lastCY ?? 0;
+    const cz = gc.lastCZ ?? 0;
     const anchorX = chunkToWorldOrigin(cx);
     const anchorY = chunkToWorldOrigin(cy);
     const anchorZ = chunkToWorldOrigin(cz);
@@ -540,81 +616,121 @@ window.updateGroundDebugVisuals = function () {
     if (showChunks) {
         const p = dbg.chunkLinePos;
         const colArr = dbg.chunkLineCol;
+        const alphaArr = dbg.chunkLineAlpha;
+        const widthArr = dbg.chunkLineWidth;
         const hex = (h) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
-        const cyan = hex(0x00e5ff);       // surrounding chunk borders
+        const cyan = hex(0x00e5ff);       // surrounding cubic chunk lattice (subtle)
         const bright = hex(0xffeb3b);     // current cubic chunk (vertical edges)
-        const dark = hex(0xb87100);       // top & bottom of current chunk
-        const light = hex(0xffe082);      // Y-axis chunk grids around current chunk
-        let n = 0, o = 0;
-        const seg = (x0, y0, z0, x1, y1, z1, c) => {
-            p[n++] = x0; p[n++] = y0; p[n++] = z0;
-            p[n++] = x1; p[n++] = y1; p[n++] = z1;
-            colArr[o++] = c[0]; colArr[o++] = c[1]; colArr[o++] = c[2];
-            colArr[o++] = c[0]; colArr[o++] = c[1]; colArr[o++] = c[2];
-        };
-        const square = (x0, x1, z0, z1, y, c) => {
-            seg(x0, y, z0, x1, y, z0, c);
-            seg(x1, y, z0, x1, y, z1, c);
-            seg(x1, y, z1, x0, y, z1, c);
-            seg(x0, y, z1, x0, y, z0, c);
+        const dark = hex(0xc27c00);       // top & bottom faces of current chunk
+        const light = hex(0xffd54f);      // Y-axis neighbors above/below + their level grids
+        const styleCyan = { alpha: 0.5, width: 0.75 };
+        const styleLight = { alpha: 0.95, width: 1.05 };
+        const styleDark = { alpha: 1.0, width: 1.2 };
+        const styleBright = { alpha: 1.0, width: 1.25 };
+        let si = 0;
+        const seg = (x0, y0, z0, x1, y1, z1, c, style) => {
+            const b = si * 6;
+            p[b] = x0; p[b + 1] = y0; p[b + 2] = z0;
+            p[b + 3] = x1; p[b + 4] = y1; p[b + 5] = z1;
+            colArr[b] = c[0]; colArr[b + 1] = c[1]; colArr[b + 2] = c[2];
+            colArr[b + 3] = c[0]; colArr[b + 4] = c[1]; colArr[b + 5] = c[2];
+            alphaArr[si] = style.alpha;
+            widthArr[si] = style.width;
+            si++;
         };
 
-        const yGround = 1.2; // just above the y=0 floor to avoid depth fighting
-        const yTop = Math.max(size, anchorY + size);
-        const minX = anchorX - (r + 0.5) * size;
-        const maxX = anchorX + (r + 0.5) * size;
-        const minZ = anchorZ - (r + 0.5) * size;
-        const maxZ = anchorZ + (r + 0.5) * size;
+        dbg.chunkLineMaterial.uniforms.uResolution.value.set(
+            window.renderer.domElement.width, window.renderer.domElement.height
+        );
+        dbg.chunkLineMaterial.uniforms.uThickness.value = 3.0 * window.renderer.getPixelRatio();
 
-        // 1. Cyan F3+G ground grid across the fine-chunk area (shared edges only)
-        for (let i = 0; i <= diameter; i++) {
-            const bx = minX + i * size;
-            const bz = minZ + i * size;
-            seg(bx, yGround, minZ, bx, yGround, maxZ, cyan);
-            seg(minX, yGround, bz, maxX, yGround, bz, cyan);
+        // Logical chunk grid boundaries: chunk c spans [c*size, (c+1)*size], the same
+        // addressing used by the dev overlay. The current chunk is cell CUR (= r) on
+        // every axis; the lattice covers r chunks on either side (5x5x5 cubic chunks).
+        const CUR = r;
+        const gridCount = diameter + 1;               // 6 boundaries per axis
+        const yLevels = 2 * GROUND_DEBUG_Y_LAYERS + 2; // 6 Y boundaries (5 cells)
+        const bx = [], bz = [], by = [];
+        for (let i = 0; i < gridCount; i++) {
+            bx.push(anchorX + (i - CUR) * size);
+            bz.push(anchorZ + (i - CUR) * size);
         }
-        // Cyan vertical posts on the outer ring of the grid (inner 4x4 is Y-axis yellow)
-        for (let i = 0; i <= diameter; i++) {
-            for (let j = 0; j <= diameter; j++) {
-                if (i > 0 && i < diameter && j > 0 && j < diameter) continue;
-                const bx = minX + i * size, bz = minZ + j * size;
-                seg(bx, yGround, bz, bx, yTop, bz, cyan);
+        for (let k = 0; k < yLevels; k++) by.push(anchorY + (k - CUR) * size);
+        const isCurEdge = (a, b) => (a === CUR || a === CUR + 1) && (b === CUR || b === CUR + 1);
+
+        // 1. Vertical edges, split per Y cell so each cubic chunk band is colored.
+        //    Current chunk: bright yellow. Same XZ column above/below: light yellow.
+        //    Everywhere else: cyan.
+        for (let i = 0; i < gridCount; i++) {
+            for (let j = 0; j < gridCount; j++) {
+                const inCurColumn = isCurEdge(i, j);
+                for (let k = 0; k < yLevels - 1; k++) {
+                    if (inCurColumn) {
+                        if (k === CUR) seg(bx[i], by[k], bz[j], bx[i], by[k + 1], bz[j], bright, styleBright);
+                        else seg(bx[i], by[k], bz[j], bx[i], by[k + 1], bz[j], light, styleLight);
+                    } else {
+                        seg(bx[i], by[k], bz[j], bx[i], by[k + 1], bz[j], cyan, styleCyan);
+                    }
+                }
+            }
+        }
+        // 2. Horizontal chunk-boundary grids at each Y level. On the current chunk's
+        //    bottom (k=CUR) and top (k=CUR+1) levels the surrounding grid is light
+        //    yellow and the current chunk's own square outline is dark yellow.
+        for (let k = 0; k < yLevels; k++) {
+            const y = by[k];
+            if (k !== CUR && k !== CUR + 1) {
+                for (let j = 0; j < gridCount; j++) seg(bx[0], y, bz[j], bx[gridCount - 1], y, bz[j], cyan, styleCyan);
+                for (let i = 0; i < gridCount; i++) seg(bx[i], y, bz[0], bx[i], y, bz[gridCount - 1], cyan, styleCyan);
+                continue;
+            }
+            for (let j = 0; j < gridCount; j++) {
+                if (j === CUR || j === CUR + 1) {
+                    seg(bx[0], y, bz[j], bx[CUR], y, bz[j], light, styleLight);
+                    seg(bx[CUR], y, bz[j], bx[CUR + 1], y, bz[j], dark, styleDark);
+                    seg(bx[CUR + 1], y, bz[j], bx[gridCount - 1], y, bz[j], light, styleLight);
+                } else {
+                    seg(bx[0], y, bz[j], bx[gridCount - 1], y, bz[j], light, styleLight);
+                }
+            }
+            for (let i = 0; i < gridCount; i++) {
+                if (i === CUR || i === CUR + 1) {
+                    seg(bx[i], y, bz[0], bx[i], y, bz[CUR], light, styleLight);
+                    seg(bx[i], y, bz[CUR], bx[i], y, bz[CUR + 1], dark, styleDark);
+                    seg(bx[i], y, bz[CUR + 1], bx[i], y, bz[gridCount - 1], light, styleLight);
+                } else {
+                    seg(bx[i], y, bz[0], bx[i], y, bz[gridCount - 1], light, styleLight);
+                }
             }
         }
 
-        // 2. Current cubic chunk (cx, cy, cz): bright yellow vertical edges,
-        //    darker yellow top and bottom face outlines
-        const x0 = anchorX, x1 = anchorX + size;
-        const y0 = anchorY, y1 = anchorY + size;
-        const z0 = anchorZ, z1 = anchorZ + size;
-        square(x0, x1, z0, z1, y0, dark);
-        square(x0, x1, z0, z1, y1, dark);
-        seg(x0, y0, z0, x0, y1, z0, bright);
-        seg(x1, y0, z0, x1, y1, z0, bright);
-        seg(x1, y0, z1, x1, y1, z1, bright);
-        seg(x0, y0, z1, x0, y1, z1, bright);
-
-        // 3. Lighter yellow Y-axis chunk grids around the current chunk:
-        //    3x3 chunk neighborhood, vertical corner lines above & below the current
-        //    Y band plus horizontal level squares at each Y chunk boundary.
-        const nx0 = x0 - size, nx1 = x1 + size;
-        const nz0 = z0 - size, nz1 = z1 + size;
-        const yBelow = y0 - size, yAbove = y1 + size;
-        for (let i = 0; i <= 3; i++) {
-            const bx = nx0 + i * size;
-            for (let j = 0; j <= 3; j++) {
-                const bz = nz0 + j * size;
-                seg(bx, yBelow, bz, bx, y0, bz, light);
-                seg(bx, y1, bz, bx, yAbove, bz, light);
+        // Expand scratch segments into screen-space ribbon quads.
+        const rp = dbg.ribbonPos, ro = dbg.ribbonOther, rc = dbg.ribbonCol;
+        const ra = dbg.ribbonAlpha, rw = dbg.ribbonWidth;
+        let w = 0;
+        for (let i = 0; i < si; i++) {
+            const s = i * 6;
+            const ax = p[s], ay = p[s + 1], az = p[s + 2];
+            const ex = p[s + 3], ey = p[s + 4], ez = p[s + 5];
+            const cr = colArr[s], cg = colArr[s + 1], cb = colArr[s + 2];
+            const ca = alphaArr[i], cw = widthArr[i];
+            for (let k = 0; k < 4; k++) {
+                const isB = (k >= 2);
+                rp[w] = isB ? ex : ax; rp[w + 1] = isB ? ey : ay; rp[w + 2] = isB ? ez : az;
+                ro[w] = isB ? ax : ex; ro[w + 1] = isB ? ay : ey; ro[w + 2] = isB ? az : ez;
+                rc[w] = cr; rc[w + 1] = cg; rc[w + 2] = cb;
+                ra[i * 4 + k] = ca;
+                rw[i * 4 + k] = cw;
+                w += 3;
             }
         }
-        square(nx0, nx1, nz0, nz1, yBelow, light);
-        square(nx0, nx1, nz0, nz1, y0, light);
-        square(nx0, nx1, nz0, nz1, y1, light);
-        square(nx0, nx1, nz0, nz1, yAbove, light);
-
+        dbg.segmentCount = si;
+        dbg.chunkLines.geometry.setDrawRange(0, si * 6);
         dbg.chunkLines.geometry.attributes.position.needsUpdate = true;
-        dbg.chunkLines.geometry.attributes.color.needsUpdate = true;
+        dbg.chunkLines.geometry.attributes.aOther.needsUpdate = true;
+        dbg.chunkLines.geometry.attributes.aColor.needsUpdate = true;
+        dbg.chunkLines.geometry.attributes.aAlpha.needsUpdate = true;
+        dbg.chunkLines.geometry.attributes.aWidth.needsUpdate = true;
     }
 
     if (showLODs) {
@@ -1287,5 +1403,12 @@ function handleVisualResize(settings) {
         window.camera.updateProjectionMatrix();
         window.renderer.setSize(window.innerWidth, window.innerHeight);
         window.renderer.setPixelRatio(Math.min(window.devicePixelRatio, settings.pixelRatio));
+        const dbg = window.groundChunks && window.groundChunks.debug;
+        if (dbg && dbg.chunkLineMaterial) {
+            dbg.chunkLineMaterial.uniforms.uResolution.value.set(
+                window.renderer.domElement.width, window.renderer.domElement.height
+            );
+            dbg.chunkLineMaterial.uniforms.uThickness.value = 3.0 * window.renderer.getPixelRatio();
+        }
     }
 }
