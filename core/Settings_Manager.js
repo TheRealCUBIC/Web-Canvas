@@ -131,6 +131,18 @@ window.loadSettings = function () {
             localStorage.setItem('blankCanvasSettings', JSON.stringify(gs));
         }
 
+        // One-time upgrade: older saves rested on the 2D texture (gridTransition = 1),
+        // which bypassed the 3D grid's distance fade entirely. Restore the default 3D
+        // grid (0) so the tuned horizon fade applies.
+        if (!localStorage.getItem('blankCanvasGridTransitionV2')) {
+            const gs = window.gameSettings;
+            if (Number(gs.gridTransition) === 1) {
+                gs.gridTransition = 0;
+            }
+            localStorage.setItem('blankCanvasGridTransitionV2', '1');
+            localStorage.setItem('blankCanvasSettings', JSON.stringify(gs));
+        }
+
         // Apply Physics Settings to Global Variables used by Movement_System
         if (typeof window.PM_ACCEL !== 'undefined') {
             window.PM_ACCEL = window.gameSettings.pm_accel;
