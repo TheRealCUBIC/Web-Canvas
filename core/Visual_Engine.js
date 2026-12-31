@@ -390,15 +390,16 @@ function createGroundSystem(settings) {
     window.scene.add(chunkDebugGroup);
     window.scene.add(lodDebugGroup);
 
-    // Chunk debug: 3D wireframe cubes for the current chunk column (cubic 500^3 chunks
-    // stacked on Y). No fills, no labels (chunk coords are in the dev overlay).
-    // 12 cube edges * 2 verts * 3 components * (2*R+1)^3 cubes.
-    const cubeCount = (GROUND_LOD0_RADIUS * 2 + 1) ** 3; // 125 cubes
-    const chunkLinePos = new Float32Array(cubeCount * 12 * 2 * 3);
+    // Chunk debug (Minecraft F3+G style): bright cyan chunk-boundary grid on the floor
+    // plus vertical corner posts one chunk tall, showing the cubic 500^3 chunk extent
+    // without a cluttered stack of full cube cages. No fills or labels.
+    const gridCount = diameter + 1; // boundary lines per axis (6 for a 5x5 chunk area)
+    const segmentCount = gridCount * 2 + gridCount * gridCount;
+    const chunkLinePos = new Float32Array(segmentCount * 2 * 3);
     const chunkLineGeo = new THREE.BufferGeometry();
     chunkLineGeo.setAttribute('position', new THREE.BufferAttribute(chunkLinePos, 3));
     const chunkLines = new THREE.LineSegments(chunkLineGeo, new THREE.LineBasicMaterial({
-        color: 0x00e5ff, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false
+        color: 0x00e5ff, transparent: true, opacity: 0.95, depthTest: true, depthWrite: false
     }));
     chunkLines.renderOrder = 22;
     chunkLines.frustumCulled = false;
@@ -427,7 +428,7 @@ function createGroundSystem(settings) {
             lodGroup: lodDebugGroup,
             chunkLines,
             chunkLinePos,
-            cubeCount,
+            segmentCount,
             lodOutlines
         },
         lastCX: null,
@@ -522,44 +523,38 @@ window.updateGroundDebugVisuals = function () {
 
     const size = gc.size;
     const r = gc.radius;
+    const diameter = r * 2 + 1;
     const cx = gc.lastCX || 0;
-    const cy = gc.lastCY || 0;
     const cz = gc.lastCZ || 0;
     const anchorX = chunkToWorldOrigin(cx);
-    const anchorY = chunkToWorldOrigin(cy);
     const anchorZ = chunkToWorldOrigin(cz);
 
     if (showChunks) {
-        // Wireframe CUBIC chunks (500^3) in a (2r+1)^3 volume around the camera's chunk.
-        // 12 edges per cube as line segments (24 vertices). Rebuilt only when the chunk
-        // anchor moves (and this function is only called on movement / toggle).
+        // Minecraft-style chunk borders: shared boundary lines on the ground (drawn once
+        // per edge, not duplicated per chunk) plus a vertical corner post one cubic chunk
+        // tall at every boundary intersection.
         const p = dbg.chunkLinePos;
+        const yGround = 0.6; // just above the y=0 floor to avoid depth fighting
+        const yTop = size;   // one cubic chunk tall (500 units)
+        const minX = anchorX - (r + 0.5) * size;
+        const maxX = anchorX + (r + 0.5) * size;
+        const minZ = anchorZ - (r + 0.5) * size;
+        const maxZ = anchorZ + (r + 0.5) * size;
         let n = 0;
-        for (let dy = -r; dy <= r; dy++) {
-            const y0 = anchorY + (dy - 0.5) * size;
-            const y1 = anchorY + (dy + 0.5) * size;
-            for (let dz = -r; dz <= r; dz++) {
-                const z0 = anchorZ + (dz - 0.5) * size;
-                const z1 = anchorZ + (dz + 0.5) * size;
-                for (let dx = -r; dx <= r; dx++) {
-                    const x0 = anchorX + (dx - 0.5) * size;
-                    const x1 = anchorX + (dx + 0.5) * size;
-                    // bottom rectangle
-                    p[n++]=x0; p[n++]=y0; p[n++]=z0;  p[n++]=x1; p[n++]=y0; p[n++]=z0;
-                    p[n++]=x1; p[n++]=y0; p[n++]=z0;  p[n++]=x1; p[n++]=y0; p[n++]=z1;
-                    p[n++]=x1; p[n++]=y0; p[n++]=z1;  p[n++]=x0; p[n++]=y0; p[n++]=z1;
-                    p[n++]=x0; p[n++]=y0; p[n++]=z1;  p[n++]=x0; p[n++]=y0; p[n++]=z0;
-                    // top rectangle
-                    p[n++]=x0; p[n++]=y1; p[n++]=z0;  p[n++]=x1; p[n++]=y1; p[n++]=z0;
-                    p[n++]=x1; p[n++]=y1; p[n++]=z0;  p[n++]=x1; p[n++]=y1; p[n++]=z1;
-                    p[n++]=x1; p[n++]=y1; p[n++]=z1;  p[n++]=x0; p[n++]=y1; p[n++]=z1;
-                    p[n++]=x0; p[n++]=y1; p[n++]=z1;  p[n++]=x0; p[n++]=y1; p[n++]=z0;
-                    // vertical edges
-                    p[n++]=x0; p[n++]=y0; p[n++]=z0;  p[n++]=x0; p[n++]=y1; p[n++]=z0;
-                    p[n++]=x1; p[n++]=y0; p[n++]=z0;  p[n++]=x1; p[n++]=y1; p[n++]=z0;
-                    p[n++]=x1; p[n++]=y0; p[n++]=z1;  p[n++]=x1; p[n++]=y1; p[n++]=z1;
-                    p[n++]=x0; p[n++]=y0; p[n++]=z1;  p[n++]=x0; p[n++]=y1; p[n++]=z1;
-                }
+        for (let i = 0; i <= diameter; i++) {
+            const bx = minX + i * size;
+            const bz = minZ + i * size;
+            p[n++] = bx; p[n++] = yGround; p[n++] = minZ;
+            p[n++] = bx; p[n++] = yGround; p[n++] = maxZ;
+            p[n++] = minX; p[n++] = yGround; p[n++] = bz;
+            p[n++] = maxX; p[n++] = yGround; p[n++] = bz;
+        }
+        for (let i = 0; i <= diameter; i++) {
+            const bx = minX + i * size;
+            for (let j = 0; j <= diameter; j++) {
+                const bz = minZ + j * size;
+                p[n++] = bx; p[n++] = yGround; p[n++] = bz;
+                p[n++] = bx; p[n++] = yTop;    p[n++] = bz;
             }
         }
         dbg.chunkLines.geometry.attributes.position.needsUpdate = true;
