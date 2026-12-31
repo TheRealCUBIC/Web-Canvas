@@ -5,22 +5,22 @@
 */
 
 (function () {
-    const CAMERA_STORAGE_KEY = 'blankCanvasIntroTunerCameraV2';
-    const LEGACY_CAMERA_STORAGE_KEY = 'blankCanvasIntroTunerCamera';
+    const CAMERA_STORAGE_KEY = 'blankCanvasIntroTunerCameraV3';
+    const LEGACY_CAMERA_STORAGE_KEYS = ['blankCanvasIntroTunerCameraV2', 'blankCanvasIntroTunerCamera'];
 
     const DEFAULT_CAMERA = Object.freeze({
         startY: 7.5,
         endY: 40.0,
         endRadius: 50.0,
         startAngle: Math.PI / 2,
-        startSpinPeriod: 50.0,
+        startSpinPeriod: 4.0,
         endSpinPeriod: 50.0,
         moveSpeedMultiplier: 2.1,
         panUpAngle: Math.PI / 2,
         cameraStartDelay: 0.0,
         groundStartDelay: 0.0,
         menuRevealProgress: 0.5,
-        enterDuration: 5.0
+        enterDuration: 1.2
     });
 
     const DEFAULT_INTRO_ANIMATION = Object.freeze({
@@ -801,7 +801,9 @@
         if (!window.INTRO_CAMERA || !window.gameSettings) return;
         initialized = true;
 
-        try { localStorage.removeItem(LEGACY_CAMERA_STORAGE_KEY); } catch (e) { }
+        try {
+            for (const key of LEGACY_CAMERA_STORAGE_KEYS) localStorage.removeItem(key);
+        } catch (e) { }
         loadCameraOverrides();
 
         // Ensure defaults exist if settings came from an older save.

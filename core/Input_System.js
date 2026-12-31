@@ -416,6 +416,9 @@ function onKeyDown(event) {
     const gameControlKeys = ['Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'ShiftLeft', 'ControlLeft', 'Escape', 'KeyC', 'KeyN'];
     if (gameControlKeys.includes(event.code)) event.preventDefault();
 
+    // Double-tap jump toggles flying (works in normal and Dev Mode).
+    if (event.code === 'Space' && !event.repeat && window.handleJumpPress) window.handleJumpPress();
+
     window.keysPressed[event.code] = true;
     notifyInputTypeChange('keyboard');
 

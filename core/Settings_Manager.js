@@ -129,10 +129,11 @@ window.loadSettings = function () {
 // for a given tile size (textureSize / gridSpacing in world units).
 window.getTextureMatchedGrid = function (spacing) {
     const s = Number(spacing) || 20;
+    const round = (value) => Number(value.toFixed(6));
     return {
-        gridCrossLength: 0.46 * s, // 2 * 230px / 1000px
-        gridCrossWidth: 0.06 * s,  // 2 * 30px / 1000px
-        gridBarWidth: 0.03 * s     // 2 * 15px / 1000px
+        gridCrossLength: round(0.46 * s), // 2 * 230px / 1000px
+        gridCrossWidth: round(0.06 * s),  // 2 * 30px / 1000px
+        gridBarWidth: round(0.03 * s)     // 2 * 15px / 1000px
     };
 };
 

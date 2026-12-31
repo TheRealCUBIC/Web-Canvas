@@ -14,14 +14,14 @@
         endY: 40.0,                  // Final height
         endRadius: 50.0,             // Final distance from the middle
         startAngle: Math.PI / 2,     // Matches the top-down initial orientation at radius 0
-        startSpinPeriod: 50.0,       // Seconds per clockwise revolution at the start
+        startSpinPeriod: 4.0,        // Seconds per clockwise revolution at the start
         endSpinPeriod: 50.0,         // Seconds per clockwise revolution at the end
         moveSpeedMultiplier: 2.1,    // Outward travel + pan up relative to intro animation duration
         panUpAngle: Math.PI / 2,     // Pans up 90 degrees from straight down (-90) to level (0)
         cameraStartDelay: 0.0,       // Optional hold on the top-down start pose before moving
         groundStartDelay: 0.0,       // Ground/sky reveal starts immediately by default
         menuRevealProgress: 0.5,     // Logo/buttons appear halfway through the intro
-        enterDuration: 5.0           // Smooth orbit -> player camera transition
+        enterDuration: 1.2           // Quick orbit -> player camera handover
     };
     window.INTRO_CAMERA = INTRO_CAMERA;
 
@@ -78,6 +78,7 @@
         if (window.keysPressed) window.keysPressed = {};
         if (window.isSprintingToggled) window.isSprintingToggled = false;
         if (window.isCrouchingToggled) window.isCrouchingToggled = false;
+        if (window.isFlying) window.isFlying = false;
         if (window.isNoClipActive) window.isNoClipActive = false;
     }
 
@@ -99,7 +100,7 @@
         const radius = INTRO_CAMERA.endRadius * travel;
         const height = INTRO_CAMERA.startY + (INTRO_CAMERA.endY - INTRO_CAMERA.startY) * travel;
 
-        const startPeriod = Math.max(0.1, Number(INTRO_CAMERA.startSpinPeriod) || 50);
+        const startPeriod = Math.max(0.1, Number(INTRO_CAMERA.startSpinPeriod) || 4);
         const endPeriod = Math.max(0.1, Number(INTRO_CAMERA.endSpinPeriod) || 50);
         const startOmega = (Math.PI * 2) / startPeriod;
         const endOmega = (Math.PI * 2) / endPeriod;
@@ -262,6 +263,8 @@
             window.cameraYaw = 0;
             window.cameraPitch = 0;
             window.currentBaseCameraHeight = 5.0;
+            window.isFlying = false;
+            window.isNoClipActive = false;
         }
         if (window.player) {
             if (window.player.velocity) window.player.velocity.set(0, 0, 0);

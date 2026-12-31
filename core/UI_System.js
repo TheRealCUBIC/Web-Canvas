@@ -172,6 +172,7 @@ function setupUIEventListeners() {
         if (jumpButton) {
             jumpButton.addEventListener('touchstart', (e) => {
                 e.preventDefault();
+                if (window.isPlayerControlEnabled && window.handleJumpPress) window.handleJumpPress();
                 window.keysPressed['Space'] = true;
                 updateButtonActiveState('jump-button', true);
             });
@@ -183,8 +184,18 @@ function setupUIEventListeners() {
         }
         const crouchButton = document.getElementById('crouch-button');
         if (crouchButton) {
-            // Updated to call window.toggleCrouch (Movement_System)
-            crouchButton.addEventListener('touchstart', (e) => { e.preventDefault(); window.toggleCrouch(); }, { passive: false });
+            crouchButton.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                if (window.isFlying) {
+                    window.keysPressed['ControlLeft'] = true;
+                } else {
+                    window.toggleCrouch();
+                }
+            }, { passive: false });
+            crouchButton.addEventListener('touchend', (e) => {
+                e.preventDefault();
+                window.keysPressed['ControlLeft'] = false;
+            }, { passive: false });
         }
         document.getElementById('sprint-button').addEventListener('touchstart', (e) => {
             e.preventDefault();
@@ -211,6 +222,11 @@ window.setDevMode = function (enabled, announce) {
     if (devOverlayElement) {
         devOverlayElement.style.display = window.isDevMode ? 'block' : 'none';
         if (!window.isDevMode) devOverlayElement.textContent = "";
+    }
+
+    // NoClip only works in Dev Mode: leaving Dev Mode ends NoClip (flying remains).
+    if (!window.isDevMode && window.isNoClipActive && window.setNoClip) {
+        window.setNoClip(false, { silent: true });
     }
 
     // Persist
@@ -286,7 +302,7 @@ window.updateDevOverlay = function (deltaTime) {
     const gpuInfo = `Calls: ${renderInfo.calls}, Tris: ${renderInfo.triangles.toLocaleString()}`;
     const horizontalSpeed = new THREE.Vector2(window.player.velocity.x, window.player.velocity.z).length();
     const speedInfo = `Speed: ${horizontalSpeed.toFixed(2)}`;
-    const noclipStatus = `NoClip: ${window.isNoClipActive ? 'ON' : 'OFF'}`;
+    const noclipStatus = `Flying: ${window.isFlying ? 'ON' : 'OFF'}\nNoClip: ${window.isNoClipActive ? 'ON' : 'OFF'}`;
     let chunkInfo = '';
     if (window.groundChunks && window.groundChunks.size) {
         const gc = window.groundChunks;
@@ -450,7 +466,7 @@ window.updateGamepadSpriteDisplays = function () {
     const activeSprites = [];
     if (window.isSprintingToggled) activeSprites.push({ element: sprintSpriteDisplayElement, sprite: SPRITE_SPRINT });
     if (window.isCrouchingToggled) activeSprites.push({ element: crouchSpriteDisplayElement, sprite: SPRITE_CROUCH });
-    if (window.isNoClipActive) activeSprites.push({ element: flyingSpriteDisplayElement, sprite: SPRITE_STANDING });
+    if (window.isFlying) activeSprites.push({ element: flyingSpriteDisplayElement, sprite: SPRITE_STANDING });
 
     for (let i = 0; i < activeSprites.length; i++) {
         const spriteInfo = activeSprites[i];
