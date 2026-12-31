@@ -340,8 +340,8 @@ function setupSettingsWindow() {
     const gridFadeEndValue = document.getElementById('grid-fade-end-value');
     const gridFadeStartMin = parseFloat(gridFadeStartSlider.min);
     const gridFadeEndMax = parseFloat(gridFadeEndSlider.max);
-    gameSettings.gridFadeStart = Math.max(gridFadeStartMin, Math.min(parseFloat(gridFadeStartSlider.max), Number(gameSettings.gridFadeStart) || 0.05));
-    gameSettings.gridFadeEnd = Math.max(parseFloat(gridFadeEndSlider.min), Math.min(gridFadeEndMax, Number(gameSettings.gridFadeEnd) || 0.22));
+    gameSettings.gridFadeStart = Math.max(gridFadeStartMin, Math.min(parseFloat(gridFadeStartSlider.max), Number(gameSettings.gridFadeStart) || 0.25));
+    gameSettings.gridFadeEnd = Math.max(parseFloat(gridFadeEndSlider.min), Math.min(gridFadeEndMax, Number(gameSettings.gridFadeEnd) || 0.8));
     if (gameSettings.gridFadeEnd <= gameSettings.gridFadeStart) {
         gameSettings.gridFadeEnd = Math.min(gridFadeEndMax, gameSettings.gridFadeStart + 0.02);
     }

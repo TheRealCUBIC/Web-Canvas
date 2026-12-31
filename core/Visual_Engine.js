@@ -185,10 +185,19 @@ function createGroundSystem(settings) {
                 uniform float uLineGrow;
                 uniform float uIntro2DMix;
 
+                float boxCoverage1D( float d, float halfSize, float fw ) {
+                    // Fraction of the pixel covered by a box of half-size halfSize at
+                    // distance d. Unlike a fixed smoothstep transition this stays exact
+                    // when the box is thinner than a pixel (sub-pixel lines fade by
+                    // width instead of leaving a 50% dotted moire).
+                    float pixel = max( fw * 2.0, 0.0001 );
+                    float coverage = ( halfSize + fw - d ) / pixel;
+                    return clamp( coverage, 0.0, min( 1.0, halfSize / pixel * 2.0 ) );
+                }
+
                 float gridBoxMask( vec2 d, vec2 halfSize, vec2 fw ) {
-                    // Edge0 < edge1 (well-defined in GLSL); 1 inside the box, 0 outside, AA at edges
-                    vec2 cov = 1.0 - smoothstep( halfSize - fw, halfSize + fw, d );
-                    return cov.x * cov.y;
+                    return boxCoverage1D( d.x, halfSize.x, fw.x )
+                        * boxCoverage1D( d.y, halfSize.y, fw.y );
                 }
 
                 // 0 before start, linear 0..1 across duration (clamped at 1)
@@ -272,16 +281,26 @@ function createGroundSystem(settings) {
                     return max( plusMask, lineMask );
                 }
 
-                // Grazing-angle distance fade that mirrors the 2D texture's
-                // mipmap blur: once a grid cell projects to only a few pixels
-                // (far away in a ground-level view) the lines dissolve into the
-                // white floor. Close up or from a top-down / flying-high view the
-                // per-pixel footprint stays small, so every line stays crisp.
+                // Distance fade toward the floor. The fade is computed as a band of
+                // view angles just below the horizon so it stays smooth on screen
+                // (a world-distance footprint fade collapses into a hard cutoff
+                // right at the horizon from ground level). Higher slider values
+                // shrink the angle toward the horizon, keeping the grid visible farther.
                 float gridDistanceFade( vec2 p, float spacing ) {
+                    vec2 toFrag = p - cameraPosition.xz;
+                    float camH = max( abs( cameraPosition.y ), 0.001 );
+                    float sinDown = camH / sqrt( dot( toFrag, toFrag ) + camH * camH );
+
+                    float startAngle = mix( 0.24, 0.07, clamp( ( uGridFadeStart - 0.005 ) / 0.245, 0.0, 1.0 ) );
+                    float endAngle = mix( 0.07, 0.002, clamp( ( uGridFadeEnd - 0.02 ) / 0.78, 0.0, 1.0 ) );
+                    float fadeStartAngle = max( startAngle, endAngle + 0.0001 );
+                    float fadeEndAngle = min( endAngle, fadeStartAngle - 0.0001 );
+                    float distanceFade = smoothstep( fadeEndAngle, fadeStartAngle, sinDown );
+
+                    // Dissolve sub-pixel cells before they alias into dotted bands.
                     float cellFootprint = max( fwidth( p.x ), fwidth( p.y ) ) / max( spacing, 0.001 );
-                    float fadeStart = min( uGridFadeStart, uGridFadeEnd - 0.0001 );
-                    float fadeEnd = max( uGridFadeEnd, fadeStart + 0.0001 );
-                    return 1.0 - smoothstep( fadeStart, fadeEnd, cellFootprint );
+                    float footprintFade = 1.0 - smoothstep( 0.14, 0.5, cellFootprint );
+                    return distanceFade * footprintFade;
                 }`;
 
             const patternBlock = `
@@ -764,8 +783,8 @@ function createInstancedGrid(settings) {
 window.updateGridFadeSettings = function (settings) {
     const u = window.ground && window.ground.material && window.ground.material.userData.gridUniforms;
     if (!u) return;
-    const start = Math.max(0.0001, Number(settings.gridFadeStart) || 0.05);
-    const end = Math.max(start + 0.0001, Number(settings.gridFadeEnd) || 0.22);
+    const start = Math.max(0.0001, Number(settings.gridFadeStart) || 0.25);
+    const end = Math.max(start + 0.0001, Number(settings.gridFadeEnd) || 0.8);
     if (u.uGridFadeStart) u.uGridFadeStart.value = start;
     if (u.uGridFadeEnd) u.uGridFadeEnd.value = end;
 };

@@ -9,8 +9,8 @@ window.gameSettings = {
     mouseSensitivity: 0.0025,
     toneMapping: THREE.LinearToneMapping,
     toneMappingExposure: 0.8,
-    fogEnabled: false,
-    fogDensity: 0.00025,
+    fogEnabled: true,
+    fogDensity: 0.00005,
     showChunks: false,
     showLODs: false,
     gridTransition: 0.0,
@@ -21,11 +21,10 @@ window.gameSettings = {
     gridCrossWidth: 1.2,
     gridBarWidth: 0.6,
     gridMatchedToTexture: true,
-    // Screen-space footprint thresholds for the grid lines' distance fade:
-    // fade starts once a grid cell projects below 1/gridFadeStart pixels and
-    // is fully gone at 1/gridFadeEnd pixels (larger = lines survive farther out).
-    gridFadeStart: 0.05,
-    gridFadeEnd: 0.22,
+    // View-angle band (controlled from Settings > Ground Grid) over which the
+    // grid lines fade to white with distance from the camera (larger = survive farther).
+    gridFadeStart: 0.25,
+    gridFadeEnd: 0.8,
 
     // Physics Defaults
     pm_accel: 30.0,
