@@ -33,7 +33,6 @@
             <canvas id="fps-graph"></canvas>
         </div>
         <div id="version-text">Alpha B010825</div>
-        <div id="darkness-overlay"></div>
         <div id="warning-text"></div>
 
         <div id="dev-overlay"></div>
@@ -409,8 +408,9 @@
                 }
 
                 // 2. Movement & Physics Update (Movement_System.js)
-                if (window.handleBoundaryEffects) window.handleBoundaryEffects();
                 if (window.updatePlayer) window.updatePlayer(deltaTime);
+                // Keep the endless ground patch centered under the camera
+                if (window.updateInfiniteGround) window.updateInfiniteGround();
 
                 // 3. UI Overlays Update (UI_System.js)
                 if (window.updateDevOverlay) window.updateDevOverlay(deltaTime);

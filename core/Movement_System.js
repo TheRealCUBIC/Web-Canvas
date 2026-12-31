@@ -1,5 +1,5 @@
 /* Movement_System.js
-   Responsibilities: Player Physics, Camera Orientation, Movement Logic, Boundary Enforcement.
+   Responsibilities: Player Physics, Camera Orientation, Movement Logic.
    Dependent on: Visual_Engine.js (for camera), UI_System.js (for overlays).
 */
 
@@ -31,14 +31,25 @@ window.isSprintingToggled = false;
 window.isCrouchingToggled = false;
 window.isNoClipActive = false;
 
-// --- Boundary State ---
-const boundaryRadius = 1500;
-const slowdownStartDistance = 50;
-const maxSlowdownDistance = 100;
-const fadeEffectStartDistance = 0;
-const maxFadeDistance = 150;
-window.isStoppedInBoundary = false;
-window.stopTime = 0;
+// --- World border (Minecraft-style precision limit, but soft) ---
+// JS numbers are integer-exact to 2^53, but Three.js/WebGL float32 matrices and
+// texture UVs lose sub-unit precision far earlier (the same precision wall that
+// creates Minecraft's Far Lands / world border, scaled down for WebGL). At 1,000,000
+// units float32 resolution is ~0.06m — still finer than the thinnest grid line.
+// Crossing the border nudges the player a few meters back instead of teleporting to
+// 0,0,0, so you stay right where you were near the edge.
+const WORLD_BORDER = 1000000;
+const WORLD_BORDER_NUDGE = 8; // meters to step back inside the border
+
+window.applyWorldBorderNudge = function (pos) {
+    if (!pos) return;
+    if (pos.x > WORLD_BORDER) pos.x = WORLD_BORDER - WORLD_BORDER_NUDGE;
+    else if (pos.x < -WORLD_BORDER) pos.x = -WORLD_BORDER + WORLD_BORDER_NUDGE;
+    if (pos.y > WORLD_BORDER) pos.y = WORLD_BORDER - WORLD_BORDER_NUDGE;
+    else if (pos.y < -WORLD_BORDER) pos.y = -WORLD_BORDER + WORLD_BORDER_NUDGE;
+    if (pos.z > WORLD_BORDER) pos.z = WORLD_BORDER - WORLD_BORDER_NUDGE;
+    else if (pos.z < -WORLD_BORDER) pos.z = -WORLD_BORDER + WORLD_BORDER_NUDGE;
+};
 
 // --- Gamepad Config ---
 const gamepadDeadzone = 0.1;
@@ -97,6 +108,7 @@ window.updatePlayer = function (deltaTime) {
             moveDirection.applyEuler(new THREE.Euler(window.cameraPitch, window.cameraYaw, 0, 'YXZ'));
             window.camera.position.add(moveDirection.multiplyScalar(window.NOCLIP_SPEED * deltaTime));
         }
+        if (window.applyWorldBorderNudge) window.applyWorldBorderNudge(window.camera.position);
 
         handleGamepadMovement(deltaTime, true);
 
@@ -151,6 +163,8 @@ window.updatePlayer = function (deltaTime) {
             window.player.velocity.y = 0;
             window.player.onGround = true;
         }
+        // Soft world-border nudge (keeps coords within a float-safe / intended range)
+        if (window.applyWorldBorderNudge) window.applyWorldBorderNudge(window.camera.position);
     }
 
     // Apply Rotation
@@ -186,6 +200,7 @@ function handleGamepadMovement(deltaTime, isNoClip) {
                     gamepadMoveDirection.applyEuler(new THREE.Euler(window.cameraPitch, window.cameraYaw, 0, 'YXZ'));
                     window.camera.position.add(gamepadMoveDirection.multiplyScalar(window.NOCLIP_SPEED * deltaTime));
                 }
+                if (window.applyWorldBorderNudge) window.applyWorldBorderNudge(window.camera.position);
             }
 
             if (gamepad.buttons[3].pressed && !gamepadButton3PreviouslyPressed && window.isDevMode) window.toggleNoClip();
@@ -193,38 +208,6 @@ function handleGamepadMovement(deltaTime, isNoClip) {
         }
     }
 }
-
-// --- Boundary Logic ---
-
-window.handleBoundaryEffects = function () {
-    if (!window.isLandscape) return 1.0;
-
-    const effectiveBoundaryDistance = Math.max(Math.abs(window.camera.position.x), Math.abs(window.camera.position.y), Math.abs(window.camera.position.z));
-    let speedLimitFactor = 1.0;
-
-    if (effectiveBoundaryDistance > boundaryRadius) {
-        let distanceBeyondBoundary = effectiveBoundaryDistance - boundaryRadius;
-        if (distanceBeyondBoundary > slowdownStartDistance) {
-            let progress = Math.min(1, (distanceBeyondBoundary - slowdownStartDistance) / (maxSlowdownDistance - slowdownStartDistance));
-            speedLimitFactor = 1 - progress;
-        }
-    }
-
-    if (window.isStoppedInBoundary && performance.now() - window.stopTime > 2000) {
-        window.camera.position.set(0, normalCameraHeight, 0);
-        window.cameraYaw = window.cameraPitch = window.stopTime = 0;
-        window.player.velocity.set(0, 0, 0);
-        window.isStoppedInBoundary = false;
-        if (window.updateButtonSprites) window.updateButtonSprites(); // UI Call
-    }
-
-    // Call UI update via global UI function
-    if (window.updateBoundaryVisuals) {
-        window.updateBoundaryVisuals(speedLimitFactor, effectiveBoundaryDistance, boundaryRadius, slowdownStartDistance, maxFadeDistance, fadeEffectStartDistance);
-    }
-
-    return speedLimitFactor;
-};
 
 // --- Movement Toggles ---
 

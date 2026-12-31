@@ -148,19 +148,6 @@ canvas {
     z-index: 100;
 }
 
-#darkness-overlay {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background-color: black;
-    opacity: 0;
-    pointer-events: none;
-    z-index: 99;
-    transition: opacity 0.5s ease-out;
-}
-
 #warning-text {
     position: absolute;
     top: 50% !important;

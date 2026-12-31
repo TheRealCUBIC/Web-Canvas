@@ -3,7 +3,7 @@
 */
 
 // --- UI Globals ---
-let fpsCounterElement, loadingScreen, darknessOverlayElement, warningTextElement, instructionsElement;
+let fpsCounterElement, loadingScreen, instructionsElement;
 let joystickContainer, joystick, mobileControlsElement, orientationMessage, gameElementsWrapper;
 let sprintSpriteDisplayElement, crouchSpriteDisplayElement, flyingSpriteDisplayElement;
 let announcementContainer, devOverlayElement;
@@ -16,14 +16,6 @@ let fpsTouchCount = 0;
 const doubleTapThreshold = 300;
 const fpsHistory = [];
 const maxFpsHistory = 50;
-let lastSentenceChangeTime = 0;
-const sentenceChangeInterval = 4000;
-let currentBOBSentence = "";
-const BOBSentences = [
-    "there is no escape", "god is watching", "prove yourself", "no", "you are not alone",
-    "give up", ":)", "too late", "do not fail", "i'm watching", "lose all hope",
-    "only darkness awaits", "are you lost?", "still trying?", "nope", "h-hell nah", "bruh"
-];
 
 // Sprites
 const SPRITE_JUMP = 'assests/images/Blanck_Canvas/Mobile_Sprites/Jump_button_Sprite.webp';
@@ -42,8 +34,6 @@ function initUI() {
     // DOM Element Retrieval
     loadingScreen = document.getElementById('loading-screen');
     fpsCounterElement = document.getElementById('fps-counter');
-    darknessOverlayElement = document.getElementById('darkness-overlay');
-    warningTextElement = document.getElementById('warning-text');
     instructionsElement = document.getElementById('instructions');
     orientationMessage = document.getElementById('orientation-message');
     announcementContainer = document.getElementById('announcement-container');
@@ -462,6 +452,17 @@ function setupSettingsWindow() {
 
     document.getElementById('replay-intro-btn').addEventListener('click', () => {
         if (window.startIntroAnimation) {
+            // The intro's ground wave expands from the world origin, so return the
+            // player to the start before replaying (the old boundary reset used to do
+            // this implicitly). Keeps the intro correct from anywhere in the endless world.
+            if (window.camera) {
+                window.camera.position.set(0, 5.0, 0);
+                window.cameraYaw = 0;
+                window.cameraPitch = 0;
+                window.currentBaseCameraHeight = 5.0;
+                if (window.player && window.player.velocity) window.player.velocity.set(0, 0, 0);
+                if (window.updateInfiniteGround) window.updateInfiniteGround();
+            }
             window.startIntroAnimation();
             createAnnouncement('Replaying intro animation', "assests/images/Blanck_Canvas/Global_Sprites/Alert.webp");
         }
@@ -551,7 +552,16 @@ window.updateDevOverlay = function (deltaTime) {
     const horizontalSpeed = new THREE.Vector2(window.player.velocity.x, window.player.velocity.z).length();
     const speedInfo = `Speed: ${horizontalSpeed.toFixed(2)}`;
     const noclipStatus = `NoClip: ${window.isNoClipActive ? 'ON' : 'OFF'}`;
-    devOverlayElement.textContent = `Coords: ${coords}\nRAM: ${ramUsage}\nGPU (Render): ${gpuInfo}\n${speedInfo}\n${noclipStatus}`;
+    let chunkInfo = '';
+    if (window.groundChunks && window.groundChunks.size) {
+        const gc = window.groundChunks;
+        const s = gc.size;
+        const cc = `X: ${Math.floor(window.camera.position.x / s)}, Y: ${Math.floor(window.camera.position.y / s)}, Z: ${Math.floor(window.camera.position.z / s)}`;
+        const lod0 = gc.chunks.filter(c => c.visible && c.material === gc.materialFull).length;
+        const lod1 = gc.chunks.filter(c => c.visible && c.material === gc.materialSimple).length;
+        chunkInfo = `\nChunk: ${cc}\nLOD0: ${lod0}, LOD1: ${lod1}, Far: ${window.camera.far}`;
+    }
+    devOverlayElement.textContent = `Coords: ${coords}\nRAM: ${ramUsage}\nGPU (Render): ${gpuInfo}\n${speedInfo}\n${noclipStatus}${chunkInfo}`;
 }
 
 window.updateFPSGraph = function (fps) {
@@ -575,46 +585,6 @@ window.updateFPSGraph = function (fps) {
     fpsGraphCtx.closePath();
     fpsGraphCtx.fillStyle = 'rgba(0, 140, 255, 0.5)';
     fpsGraphCtx.fill();
-}
-
-// --- Boundary Visual Effects ---
-window.updateBoundaryVisuals = function (speedLimitFactor, effectiveBoundaryDistance, boundaryRadius, slowdownStartDistance, maxFadeDistance, fadeEffectStartDistance) {
-    const currentTime = performance.now();
-    let currentDarknessOpacity = 0;
-    let currentWarningTextOpacity = 0;
-
-    if (effectiveBoundaryDistance > boundaryRadius) {
-        let distanceBeyondBoundary = effectiveBoundaryDistance - boundaryRadius;
-
-        if (distanceBeyondBoundary > fadeEffectStartDistance) {
-            currentDarknessOpacity = Math.min(1, (distanceBeyondBoundary - fadeEffectStartDistance) / (maxFadeDistance - fadeEffectStartDistance));
-            currentWarningTextOpacity = currentDarknessOpacity;
-        }
-
-        if (speedLimitFactor < 0.01 && effectiveBoundaryDistance >= (boundaryRadius + slowdownStartDistance)) {
-            if (!window.isStoppedInBoundary) {
-                window.isStoppedInBoundary = true;
-                window.stopTime = currentTime;
-                currentBOBSentence = BOBSentences[Math.floor(Math.random() * BOBSentences.length)];
-            }
-            darknessOverlayElement.style.opacity = 1;
-            warningTextElement.style.opacity = 1;
-            warningTextElement.textContent = currentBOBSentence;
-        } else {
-            if (window.isStoppedInBoundary) { window.isStoppedInBoundary = false; window.stopTime = 0; }
-            darknessOverlayElement.style.opacity = currentDarknessOpacity;
-            warningTextElement.style.opacity = currentWarningTextOpacity;
-            if (currentWarningTextOpacity > 0 && currentTime - lastSentenceChangeTime > sentenceChangeInterval) {
-                currentBOBSentence = BOBSentences[Math.floor(Math.random() * BOBSentences.length)];
-                warningTextElement.textContent = currentBOBSentence;
-                lastSentenceChangeTime = currentTime;
-            } else if (currentWarningTextOpacity === 0) warningTextElement.textContent = "";
-        }
-    } else {
-        darknessOverlayElement.style.opacity = 0;
-        warningTextElement.style.opacity = 0;
-        if (window.isStoppedInBoundary) { window.isStoppedInBoundary = false; window.stopTime = 0; }
-    }
 }
 
 // --- Joystick Logic ---

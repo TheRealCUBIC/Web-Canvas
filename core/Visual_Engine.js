@@ -84,30 +84,45 @@ function initVisuals(settings) {
     applyIntroSkyEnvironment(0);
 }
 
-// Builds one opaque ground surface that renders both the 2D Blank_Plane.png pattern
-// and the equivalent procedurally drawn 3D grid, then linearly crossfades between them.
-// Rendering both in a single pass avoids sky bleed-through, depth-sort flicker, and
-// double-blended overlaps that a stack of transparent layers produces.
-function createGroundSystem(settings) {
-    const groundGeometry = new THREE.PlaneGeometry(2500, 2500);
-    groundGeometry.rotateX(-Math.PI / 2);
+// Cubic-chunk ground system (Minecraft-style addressing, infinite in X/Y/Z coords).
+// The world is partitioned into fixed-size chunks on all 3 axes (chunk coords are
+// tracked per-axis so the border/precision logic applies cubically). The rendered
+// ground is the floor plane (y = 0) tiled as a pool of XZ chunks that are recycled
+// around the camera — so the surface is endless in every direction you can travel,
+// while only nearby chunks are drawn (respecting camera.far) and far chunks use a
+// cheaper LOD material.
+const GROUND_CHUNK_SIZE = 500;   // world units per chunk (divides cleanly by default 20)
+const GROUND_CHUNK_RADIUS = 5;   // chunks around camera chunk (radius*size >= camera.far=2000)
+const GROUND_LOD_NEAR = 2;       // chunk-distance (Chebyshev) using full textured material
 
+function worldToChunkCoord(v) {
+    return Math.floor(v / GROUND_CHUNK_SIZE);
+}
+function chunkToWorldOrigin(c) {
+    return c * GROUND_CHUNK_SIZE;
+}
+
+function createGroundSystem(settings) {
     const textureLoader = new THREE.TextureLoader();
     const loadedGroundTexture = textureLoader.load('assests/images/Blanck_Canvas/textures/Ground/Blank_Plane.png', (texture) => {
         texture.wrapS = THREE.RepeatWrapping;
         texture.wrapT = THREE.RepeatWrapping;
         texture.minFilter = THREE.LinearMipmapLinearFilter;
         texture.magFilter = THREE.LinearFilter;
-        // High anisotropy keeps the thin 2D texture lines crisp at grazing angles so
-        // they match the 3D grid lines instead of blurring away.
-        texture.anisotropy = Math.min(16, window.renderer.capabilities.getMaxAnisotropy());
-        texture.offset.set(0.5, 0.5);
+        // Keep anisotropy at the hardware default (1) on purpose. At grazing ground
+        // angles the high mip levels average the thin lines into the bright floor,
+        // recreating the original "lines fade to white with distance" look. From a
+        // top-down view the texture derivatives are isotropic, so the whole grid
+        // stays clearly visible (e.g. while flying up).
+        texture.anisotropy = 1;
         updateTextureSize(settings);
     });
 
     const gridUniforms = {
         uTransition: { value: settings.gridTransition || 0 },
         uSpacing: { value: settings.gridSpacing || settings.textureSize || 20 },
+        // World size of one Blank_Plane.png tile (used for world-locked texture UVs)
+        uTextureSize: { value: settings.textureSize || 20 },
         uCrossLength: { value: settings.gridCrossLength },
         uCrossWidth: { value: settings.gridCrossWidth },
         uBarWidth: { value: settings.gridBarWidth },
@@ -123,27 +138,28 @@ function createGroundSystem(settings) {
         uIntro2DMix: { value: 0 }
     };
 
-    const groundMaterial = new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        map: loadedGroundTexture,
-        metalness: 0.2,
-        roughness: 0.6
-    });
-    groundMaterial.extensions = { derivatives: true };
-    groundMaterial.userData.gridUniforms = gridUniforms;
+    const makeGroundMaterial = (withMap) => {
+        const mat = new THREE.MeshStandardMaterial({
+            color: 0xffffff,
+            map: withMap ? loadedGroundTexture : null,
+            metalness: 0.2,
+            roughness: 0.6
+        });
+        mat.extensions = { derivatives: true };
+        mat.userData.gridUniforms = gridUniforms;
 
-    groundMaterial.onBeforeCompile = function (shader) {
-        Object.assign(shader.uniforms, gridUniforms);
+        mat.onBeforeCompile = function (shader) {
+            Object.assign(shader.uniforms, gridUniforms);
 
-        shader.vertexShader = shader.vertexShader
-            .replace('#include <common>', '#include <common>\nvarying vec2 vWorldXZ;')
-            .replace('#include <project_vertex>', '#include <project_vertex>\nvWorldXZ = ( modelMatrix * vec4( transformed, 1.0 ) ).xz;');
+            shader.vertexShader = shader.vertexShader
+                .replace('#include <common>', '#include <common>\nvarying vec2 vWorldXZ;')
+                .replace('#include <project_vertex>', '#include <project_vertex>\nvWorldXZ = ( modelMatrix * vec4( transformed, 1.0 ) ).xz;');
 
-        shader.fragmentShader = shader.fragmentShader
-            .replace('#include <common>', `#include <common>
+            const common = `#include <common>
                 varying vec2 vWorldXZ;
                 uniform float uTransition;
                 uniform float uSpacing;
+                uniform float uTextureSize;
                 uniform float uCrossLength;
                 uniform float uCrossWidth;
                 uniform float uBarWidth;
@@ -242,35 +258,151 @@ function createGroundSystem(settings) {
                     }
 
                     return max( plusMask, lineMask );
-                }`)
-            .replace('#include <map_fragment>', `#ifdef USE_MAP
-                vec4 texelColor = texture2D( map, vUv );
-                texelColor = mapTexelToLinear( texelColor );
-                float textureMask = 1.0 - clamp( texelColor.r, 0.0, 1.0 );
+                }
+
+                // Grazing-angle distance fade that mirrors the 2D texture's
+                // mipmap blur: once a grid cell projects to only a few pixels
+                // (far away in a ground-level view) the lines dissolve into the
+                // white floor. Close up or from a top-down / flying-high view the
+                // per-pixel footprint stays small, so every line stays crisp.
+                float gridDistanceFade( vec2 p, float spacing ) {
+                    float cellFootprint = max( fwidth( p.x ), fwidth( p.y ) ) / max( spacing, 0.001 );
+                    return 1.0 - smoothstep( 0.05, 0.22, cellFootprint );
+                }`;
+
+            const patternBlock = `
+                // World-locked UVs: one tile spans uTextureSize world units. Sampling in
+                // world space keeps the pattern stable as chunk meshes are recycled/moved.
+                vec2 groundMapUv = vWorldXZ / max( uTextureSize, 0.0001 );
+                #ifdef USE_MAP
+                    vec4 texelColor = texture2D( map, groundMapUv );
+                    texelColor = mapTexelToLinear( texelColor );
+                    float textureMask = 1.0 - clamp( texelColor.r, 0.0, 1.0 );
+                #else
+                    float textureMask = 0.0;
+                #endif
                 bool introAnimated = uIntroEndRadius > 0.0;
                 float gridMask = proceduralGridMask( vWorldXZ, uIntroT, introAnimated );
                 float finalGridMask = introAnimated ? proceduralGridMask( vWorldXZ, 0.0, false ) : gridMask;
+                // The resting grid shares the 2D ground's far-distance fade.
+                finalGridMask *= gridDistanceFade( vWorldXZ, uSpacing );
                 // Exact state the ground will rest in after the intro (3D grid, 2D texture or blend)
                 float finalMask = mix( finalGridMask, textureMask, clamp( uTransition, 0.0, 1.0 ) );
                 // Intro crossfades from the animated wave grid to that exact final pattern
                 float introBlend = introAnimated ? clamp( uIntro2DMix, 0.0, 1.0 ) : 1.0;
                 float patternMask = mix( gridMask, finalMask, introBlend );
                 diffuseColor.rgb *= ( 1.0 - patternMask );
-            #endif`);
+            `;
+
+            shader.fragmentShader = shader.fragmentShader.replace('#include <common>', common);
+            // Full (textured) chunks: replace the map fragment so the pattern drives the color.
+            // LOD chunks (no map): inject the pattern after color_fragment (no #ifdef USE_MAP block exists).
+            if (withMap) {
+                shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#ifdef USE_MAP\n${patternBlock}\n#endif`);
+            } else {
+                shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n${patternBlock}`);
+            }
+        };
+        return mat;
     };
 
-    window.ground = new THREE.Mesh(groundGeometry, groundMaterial);
-    window.ground.receiveShadow = true;
-    window.scene.add(window.ground);
+    const groundMaterialFull = makeGroundMaterial(true);   // LOD0: textured 2D + procedural
+    const groundMaterialSimple = makeGroundMaterial(false); // LOD1: procedural only (cheaper, far chunks)
 
-    // Kept as aliases for compatibility with the rest of the game
-    window.groundTextureMesh = window.ground;
+    // Chunk pool: (2*R+1)^2 floor chunks recycled around the camera (cubic coords tracked on X/Y/Z).
+    const diameter = GROUND_CHUNK_RADIUS * 2 + 1;
+    const chunkCount = diameter * diameter;
+    const chunkGeometry = new THREE.PlaneGeometry(GROUND_CHUNK_SIZE, GROUND_CHUNK_SIZE);
+    chunkGeometry.rotateX(-Math.PI / 2);
+
+    const chunks = [];
+    for (let i = 0; i < chunkCount; i++) {
+        const m = new THREE.Mesh(chunkGeometry, groundMaterialFull);
+        m.receiveShadow = true;
+        m.frustumCulled = true; // chunks have real bounds; let the renderer skip offscreen ones
+        m.matrixAutoUpdate = true;
+        m.visible = false;
+        m.userData.chunkKey = '';
+        window.scene.add(m);
+        chunks.push(m);
+    }
+
+    window.groundChunks = {
+        size: GROUND_CHUNK_SIZE,
+        radius: GROUND_CHUNK_RADIUS,
+        near: GROUND_LOD_NEAR,
+        chunks,
+        materialFull: groundMaterialFull,
+        materialSimple: groundMaterialSimple,
+        // last camera chunk (cubic addressing: X, Y, Z)
+        lastCX: null,
+        lastCY: null,
+        lastCZ: null
+    };
+
+    // Compatibility aliases (existing code reads material/userData.gridUniforms off these)
+    window.ground = chunks[0];
+    window.groundTextureMesh = chunks[0];
+    // Expose uniforms on window.ground.material.userData.gridUniforms (same object)
     window.instancedGridGroup = new THREE.Group();
     window.scene.add(window.instancedGridGroup);
 
     updateTextureSize(settings);
     updateGridTransition(settings);
+    // Initial chunk placement happens on the first animate() frame via
+    // window.updateInfiniteGround().
 }
+
+// Recycle the XZ ground-chunk pool around the camera. Chunks are addressed cubically
+// (cx,cy,cz) so the system is infinite in X/Y/Z; only the y=0 floor plane is rendered
+// (this world has a single ground surface). Far chunks use a cheaper LOD material.
+window.updateInfiniteGround = function () {
+    const cam = window.camera;
+    const gc = window.groundChunks;
+    if (!cam || !gc) return;
+
+    const size = gc.size;
+    const radius = gc.radius;
+    const cx = worldToChunkCoord(cam.position.x);
+    const cy = worldToChunkCoord(cam.position.y); // cubic Y tracking (vertical chunk coord)
+    const cz = worldToChunkCoord(cam.position.z);
+
+    const movedChunk = !(cx === gc.lastCX && cy === gc.lastCY && cz === gc.lastCZ);
+    gc.lastCX = cx; gc.lastCY = cy; gc.lastCZ = cz;
+
+    // Determine LOD/material mode once per update (cheap). When 2D texture blending or
+    // the intro wave is active, every visible chunk needs the full textured material so
+    // the pattern is consistent across the whole floor.
+    const uniforms = gc.materialFull.userData.gridUniforms;
+    const needsTexture = (uniforms.uTransition.value > 0.01) || (uniforms.uIntroEndRadius.value > 0.0);
+    const needsRefresh = movedChunk || needsTexture !== gc._lastNeedsTexture;
+    gc._lastNeedsTexture = needsTexture;
+    if (!needsRefresh) return;
+
+    let i = 0;
+    for (let dz = -radius; dz <= radius; dz++) {
+        for (let dx = -radius; dx <= radius; dx++) {
+            const chunkX = cx + dx;
+            const chunkZ = cz + dz;
+            const m = gc.chunks[i++];
+            if (!m) continue;
+            const wx = chunkToWorldOrigin(chunkX) + size * 0.5;
+            const wz = chunkToWorldOrigin(chunkZ) + size * 0.5;
+            m.position.set(wx, 0, wz);
+
+            // LOD: near chunks get the full textured+procedural material; far chunks get
+            // the cheaper procedural-only material (distance fade hides line detail anyway).
+            const dist = Math.max(Math.abs(dx), Math.abs(dz)); // Chebyshev chunk distance
+            const wantFull = needsTexture || dist <= gc.near;
+            const targetMat = wantFull ? gc.materialFull : gc.materialSimple;
+            if (m.material !== targetMat) m.material = targetMat;
+
+            m.visible = true;
+            m.userData.chunkKey = chunkX + ',' + cy + ',' + chunkZ; // cubic chunk address
+            m.userData.chunkCoord = { x: chunkX, y: cy, z: chunkZ };
+        }
+    }
+};
 
 // Kept for compatibility with UI sliders: updates the procedural 3D grid uniforms.
 function createInstancedGrid(settings) {
@@ -367,7 +499,12 @@ function disposeIntroSkySystem() {
 function applyIntroSkyEnvironment(reveal) {
     const r = Math.max(0, Math.min(1, reveal || 0));
     window.__introSkyReveal = r;
-    if (window.ground && window.ground.material) {
+    // Ground/environment reflection only (scene.environment stays null; dome draws sky).
+    // Apply to both chunk LOD materials (near/full and far/simple).
+    if (window.groundChunks) {
+        if (window.groundChunks.materialFull) window.groundChunks.materialFull.envMapIntensity = r;
+        if (window.groundChunks.materialSimple) window.groundChunks.materialSimple.envMapIntensity = r;
+    } else if (window.ground && window.ground.material) {
         window.ground.material.envMapIntensity = r;
     }
     if (window.scene && window.scene.fog) {
@@ -510,6 +647,10 @@ function createIntroSkySystem(settings) {
         uniforms,
         side: THREE.DoubleSide,
         toneMapped: true,
+        // Sky tiles live on the sky sphere (radius 1800). Never let their depth
+        // occlude the ground: with the endless camera-centered floor it now
+        // extends behind the sky sphere near the horizon.
+        depthWrite: false,
         vertexShader: `
             #include <common>
             attribute vec3 aTileDir;
@@ -558,6 +699,11 @@ function createIntroSkySystem(settings) {
     const squares = new THREE.InstancedMesh(tileGeometry, tileMaterial, count);
     squares.frustumCulled = false;
     squares.visible = false;
+    // Draw the sky mosaic as a background layer (after the dome, before the
+    // ground). The endless floor extends past the sky-sphere radius near the
+    // horizon, so without this the late-rendered horizon tiles would paint over
+    // the far ground and pop out when the mosaic is removed at handover.
+    squares.renderOrder = -5;
     window.introSkySquares = squares;
     window.scene.add(squares);
 
@@ -906,16 +1052,11 @@ function updateIntroAnimation(deltaTime) {
 }
 
 function updateTextureSize(settings) {
-    if (window.groundTextureMesh && window.groundTextureMesh.material.map) {
-        const repeatValue = 2500 / settings.textureSize;
-        const map = window.groundTextureMesh.material.map;
-        map.repeat.set(repeatValue, repeatValue);
-        // Align texture tile corners with grid points at multiples of textureSize,
-        // even when 2500 / textureSize is not an integer.
-        const offset = (1 - ((0.5 * repeatValue) % 1)) % 1;
-        map.offset.set(offset, offset);
-        // repeat/offset update their uniforms automatically; only flag an upload if the image is ready
-        if (map.image) map.needsUpdate = true;
+    // The 2D texture is sampled with world-space UVs in the ground shader, so the
+    // tile size is a shader uniform rather than a texture repeat/offset transform.
+    const u = window.ground && window.ground.material && window.ground.material.userData.gridUniforms;
+    if (u && u.uTextureSize) {
+        u.uTextureSize.value = settings.textureSize || 20;
     }
     createInstancedGrid(settings);
 }
