@@ -10,9 +10,10 @@ window.PM_FRICTION = 7.0;
 window.PM_GRAVITY = 50.0;
 window.PM_JUMP_STRENGTH = 20.0;
 window.MAX_SPEED = 100;
-window.NOCLIP_SPEED = 200;
+window.NOCLIP_SPEED = 100;
 window.FLY_SPEED = 50.0;
 window.FLY_VERTICAL_SPEED = 37.5;
+window.FLIGHT_SPRINT_MULTIPLIER = 2.0;
 
 // --- Player State ---
 window.player = {
@@ -143,16 +144,15 @@ function getFlightInput(gamepad) {
         if (Math.abs(leftStickY) > gamepadDeadzone) z += leftStickY;
     }
 
-    // Minecraft-style flight: WASD moves horizontally relative to yaw; Space ascends,
-    // Shift (or the legacy crouch/descend keys) descends. Looking up/down does not steer.
+    // Flight movement: WASD moves horizontally relative to yaw; Space ascends, Ctrl/C
+    // descends, and Shift sprints. Looking up/down does not steer.
     const wishDirection = new THREE.Vector3(x, 0, z);
     if (wishDirection.lengthSq() > 0) wishDirection.normalize();
     wishDirection.applyEuler(new THREE.Euler(0, window.cameraYaw, 0, 'YXZ'));
 
     let verticalInput = 0;
     if (window.keysPressed['Space']) verticalInput += 1;
-    if (window.keysPressed['ShiftLeft'] || window.keysPressed['ShiftRight'] ||
-        window.keysPressed['ControlLeft'] || window.keysPressed['ControlRight'] ||
+    if (window.keysPressed['ControlLeft'] || window.keysPressed['ControlRight'] ||
         window.keysPressed['KeyC']) {
         verticalInput -= 1;
     }
@@ -162,18 +162,19 @@ function getFlightInput(gamepad) {
     }
     verticalInput = Math.max(-1, Math.min(1, verticalInput));
 
-    return { wishDirection, verticalInput };
+    const sprinting = !!(window.keysPressed['ShiftLeft'] || window.keysPressed['ShiftRight'] || window.isSprintingToggled);
+    return { wishDirection, verticalInput, sprinting };
 }
 
 function updateFlyingMovement(dt, gamepad) {
     const isNoClip = window.isNoClipActive;
-    const moveSpeed = isNoClip ? window.NOCLIP_SPEED : window.FLY_SPEED;
-    const verticalSpeed = isNoClip ? window.NOCLIP_SPEED : window.FLY_VERTICAL_SPEED;
+    const input = getFlightInput(gamepad);
+    const sprintMultiplier = input.sprinting ? window.FLIGHT_SPRINT_MULTIPLIER : 1;
+    const moveSpeed = (isNoClip ? window.NOCLIP_SPEED : window.FLY_SPEED) * sprintMultiplier;
+    const verticalSpeed = (isNoClip ? window.NOCLIP_SPEED : window.FLY_VERTICAL_SPEED) * sprintMultiplier;
 
     // Flight ignores crouch; ease the base height back to normal.
     window.currentBaseCameraHeight += (normalCameraHeight - window.currentBaseCameraHeight) * 0.15;
-
-    const input = getFlightInput(gamepad);
     const blend = 1 - Math.exp(-12 * dt);
     const targetVX = input.wishDirection.x * moveSpeed;
     const targetVZ = input.wishDirection.z * moveSpeed;
@@ -318,18 +319,13 @@ window.setFlying = function (active, options) {
 
     window.isFlying = active;
     if (active) {
-        // Cancel crouch/sprint toggles so they don't force vertical movement in flight.
-        if (window.isSprintingToggled) {
-            window.isSprintingToggled = false;
-            if (window.updateButtonActiveState) window.updateButtonActiveState('sprint-button', false);
-        }
+        // Cancel crouch/descend input so it doesn't force downward movement in flight.
+        // Sprint stays active (Shift/ShiftRight and the sprint toggle sprint in flight).
         if (window.isCrouchingToggled) {
             window.isCrouchingToggled = false;
             if (window.updateButtonActiveState) window.updateButtonActiveState('crouch-button', false);
         }
         if (window.keysPressed) {
-            window.keysPressed['ShiftLeft'] = false;
-            window.keysPressed['ShiftRight'] = false;
             window.keysPressed['ControlLeft'] = false;
             window.keysPressed['ControlRight'] = false;
             window.keysPressed['KeyC'] = false;
@@ -381,7 +377,6 @@ window.toggleNoClip = function () {
 };
 
 window.toggleSprint = function () {
-    if (window.isFlying) return;
     window.isSprintingToggled = !window.isSprintingToggled;
     if (window.updateButtonActiveState) window.updateButtonActiveState('sprint-button', window.isSprintingToggled);
     window.keysPressed['ShiftLeft'] = window.isSprintingToggled;

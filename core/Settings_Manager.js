@@ -33,7 +33,7 @@ window.gameSettings = {
     pm_gravity: 50.0,
     pm_jump_strength: 20.0,
     max_speed: 100,
-    noclip_speed: 200,
+    noclip_speed: 100,
 
     // Intro Animation Parameters (exponentially expanding radial wave)
     introAnimation: {
@@ -107,6 +107,15 @@ window.loadSettings = function () {
         // the grid was matched to Blank_Plane.png (unless the user customized them).
         if (window.gameSettings.gridMatchedToTexture !== false && window.getTextureMatchedGrid) {
             Object.assign(window.gameSettings, window.getTextureMatchedGrid(window.gameSettings.textureSize));
+        }
+
+        // One-time upgrade: earlier noclip base speed default (200) is now 100;
+        // holding Shift sprints it back to 200.
+        if (!localStorage.getItem('blankCanvasNoClipSpeedV2')) {
+            if (window.gameSettings.noclip_speed === 200) {
+                window.gameSettings.noclip_speed = 100;
+            }
+            localStorage.setItem('blankCanvasNoClipSpeedV2', '1');
         }
 
         // Apply Physics Settings to Global Variables used by Movement_System

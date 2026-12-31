@@ -411,9 +411,9 @@ function onKeyDown(event) {
     if (!window.isPlayerControlEnabled) return;
 
     // Dev Tools
-    if (event.code === 'KeyN' && window.isDevMode && window.toggleNoClip) window.toggleNoClip();
+    if (event.code === 'KeyV' && window.isDevMode && window.toggleNoClip) window.toggleNoClip();
 
-    const gameControlKeys = ['Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'ShiftLeft', 'ControlLeft', 'Escape', 'KeyC', 'KeyN'];
+    const gameControlKeys = ['Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'ShiftLeft', 'ControlLeft', 'Escape', 'KeyC', 'KeyV'];
     if (gameControlKeys.includes(event.code)) event.preventDefault();
 
     // Double-tap jump toggles flying (works in normal and Dev Mode).
