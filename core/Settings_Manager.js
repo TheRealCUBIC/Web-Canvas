@@ -21,6 +21,11 @@ window.gameSettings = {
     gridCrossWidth: 1.2,
     gridBarWidth: 0.6,
     gridMatchedToTexture: true,
+    // Screen-space footprint thresholds for the grid lines' distance fade:
+    // fade starts once a grid cell projects below 1/gridFadeStart pixels and
+    // is fully gone at 1/gridFadeEnd pixels (larger = lines survive farther out).
+    gridFadeStart: 0.05,
+    gridFadeEnd: 0.22,
 
     // Physics Defaults
     pm_accel: 30.0,
@@ -47,8 +52,8 @@ window.gameSettings = {
         skyEase: 1.6,           // Scan acceleration: slower at the bottom, faster overhead
         skyFeather: 0.055,      // Softness of the rising circular scan edge
         skyTileSize: 1.0,       // Sky square size multiplier (smaller = more squares)
-        skyFloat: 0.13,         // How far in front of its destination each square starts
-        skyWave: 0.6,           // Random wave strength for each row of sky squares
+        skyFloat: 0.35,         // How far in front of its destination each square starts
+        skyWave: 0.25,          // Random wave strength for each row of sky squares
         transitionStart: 0.65,  // Fraction of duration when the 2D floor crossfade begins
         transitionEnd: 0.95     // Fraction of duration when the 2D floor is fully shown
     },

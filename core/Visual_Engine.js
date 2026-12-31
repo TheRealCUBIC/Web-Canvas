@@ -2,11 +2,14 @@
    Responsibilities: Three.js Scene, Camera, Renderer, Lighting, Grid Generation
 */
 
+// Soft hazy blue sampled from the HDRI horizon so fog blends the floor into the sky.
+const FOG_COLOR = 0x98AFD8;
+
 function initVisuals(settings) {
     // 1. Scene - Attach to window to make accessible to script.js
     window.scene = new THREE.Scene();
     if (settings.fogEnabled) {
-        window.scene.fog = new THREE.FogExp2(0x0A0A2A, settings.fogDensity);
+        window.scene.fog = new THREE.FogExp2(FOG_COLOR, settings.fogDensity);
     }
 
     // 2. Camera - Attach to window
@@ -131,6 +134,8 @@ function createGroundSystem(settings) {
         uCrossLength: { value: settings.gridCrossLength },
         uCrossWidth: { value: settings.gridCrossWidth },
         uBarWidth: { value: settings.gridBarWidth },
+        uGridFadeStart: { value: settings.gridFadeStart },
+        uGridFadeEnd: { value: settings.gridFadeEnd },
         // Intro wave state (radius grows exponentially: slow start, fast finish)
         uIntroT: { value: 0 },
         uIntroEndRadius: { value: 0 },
@@ -168,6 +173,8 @@ function createGroundSystem(settings) {
                 uniform float uCrossLength;
                 uniform float uCrossWidth;
                 uniform float uBarWidth;
+                uniform float uGridFadeStart;
+                uniform float uGridFadeEnd;
                 uniform float uIntroT;
                 uniform float uIntroEndRadius;
                 uniform float uIntroPower;
@@ -272,7 +279,9 @@ function createGroundSystem(settings) {
                 // per-pixel footprint stays small, so every line stays crisp.
                 float gridDistanceFade( vec2 p, float spacing ) {
                     float cellFootprint = max( fwidth( p.x ), fwidth( p.y ) ) / max( spacing, 0.001 );
-                    return 1.0 - smoothstep( 0.05, 0.22, cellFootprint );
+                    float fadeStart = min( uGridFadeStart, uGridFadeEnd - 0.0001 );
+                    float fadeEnd = max( uGridFadeEnd, fadeStart + 0.0001 );
+                    return 1.0 - smoothstep( fadeStart, fadeEnd, cellFootprint );
                 }`;
 
             const patternBlock = `
@@ -748,7 +757,18 @@ function createInstancedGrid(settings) {
     u.uCrossLength.value = settings.gridCrossLength;
     u.uCrossWidth.value = settings.gridCrossWidth;
     u.uBarWidth.value = settings.gridBarWidth;
+    window.updateGridFadeSettings(settings);
 }
+
+// Live-update the grid's distance-fade thresholds (also used by the Settings sliders).
+window.updateGridFadeSettings = function (settings) {
+    const u = window.ground && window.ground.material && window.ground.material.userData.gridUniforms;
+    if (!u) return;
+    const start = Math.max(0.0001, Number(settings.gridFadeStart) || 0.05);
+    const end = Math.max(start + 0.0001, Number(settings.gridFadeEnd) || 0.22);
+    if (u.uGridFadeStart) u.uGridFadeStart.value = start;
+    if (u.uGridFadeEnd) u.uGridFadeEnd.value = end;
+};
 
 // Middle phase of the intro: the HDRI sky starts white, then a soft wavy circular scan
 // rises from the bottom of the world to the top. The traveling wave crest triggers each
@@ -830,6 +850,37 @@ function disposeIntroSkySystem() {
     }
 }
 
+// Create/update/remove the scene fog from the current settings. Outside the intro
+// fog always uses the full Fog Density slider value (including when the sky is 'off'
+// or the intro is disabled). During the intro's rising sky scan it is scaled by the
+// HDRI reveal factor (0..1) so it never pops at the handover.
+function applySceneFog(reveal) {
+    const scene = window.scene;
+    if (!scene) return;
+    const s = window.gameSettings || {};
+    if (!s.fogEnabled) {
+        if (scene.fog) scene.fog = null;
+        return;
+    }
+    if (!scene.fog || !(scene.fog instanceof THREE.FogExp2)) {
+        scene.fog = new THREE.FogExp2(FOG_COLOR, 0);
+    } else if (scene.fog.color) {
+        scene.fog.color.setHex(FOG_COLOR);
+    }
+    const density = Math.max(0, Number(s.fogDensity) || 0);
+    let scale = 1;
+    if (window.skyBackgroundMode === 'intro') {
+        const r = typeof reveal === 'number' ? reveal : (window.__introSkyReveal || 0);
+        scale = Math.max(0, Math.min(1, r));
+    }
+    scene.fog.density = density * scale;
+}
+
+// Re-apply scene fog using the current settings immediately (Settings UI).
+window.updateSceneFog = function () {
+    applySceneFog();
+};
+
 // HDRI environment lighting and fog ramp with the sky reveal so the intro never pops
 // into (or out of) the normal game's lighting/fog state at the handover.
 function applyIntroSkyEnvironment(reveal) {
@@ -843,10 +894,7 @@ function applyIntroSkyEnvironment(reveal) {
     } else if (window.ground && window.ground.material) {
         window.ground.material.envMapIntensity = r;
     }
-    if (window.scene && window.scene.fog) {
-        const gd = (window.gameSettings && window.gameSettings.fogDensity) || 0;
-        window.scene.fog.density = gd * r;
-    }
+    applySceneFog(r);
 }
 
 // Persistent full-sky mode: reuses the intro dome shader (raw equirectangular HDRI,
@@ -1281,8 +1329,8 @@ function startIntroAnimation(opts) {
     const skyEase = Math.max(0.1, Math.min(5, num(params.skyEase, 1.6)));
     const skyFeather = Math.max(0.005, Math.min(0.3, num(params.skyFeather, 0.055)));
     const skyTileSize = Math.max(0.5, Math.min(3, num(params.skyTileSize, 1.0)));
-    const skyFloat = Math.max(0, Math.min(1, num(params.skyFloat, 0.13)));
-    const skyWave = Math.max(0, Math.min(1, num(params.skyWave, 0.6)));
+    const skyFloat = Math.max(0, Math.min(1, num(params.skyFloat, 0.35)));
+    const skyWave = Math.max(0, Math.min(1, num(params.skyWave, 0.25)));
     const transitionStart = Math.max(0, Math.min(0.95, num(params.transitionStart, 0.65)));
     const transitionEnd = Math.max(transitionStart + 0.05, Math.min(0.98, num(params.transitionEnd, 0.95)));
 

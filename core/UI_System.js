@@ -309,19 +309,14 @@ function setupSettingsWindow() {
     });
     fogToggle.addEventListener('change', (e) => {
         gameSettings.fogEnabled = e.target.checked;
-        if (gameSettings.fogEnabled) {
-            scene.fog = new THREE.FogExp2(0x0A0A2A, gameSettings.fogDensity);
-        } else {
-            scene.fog = null;
-        }
-        if (window.updateSkyBackground) window.updateSkyBackground();
+        if (window.updateSceneFog) window.updateSceneFog();
         saveSettings();
     });
     fogDensitySlider.addEventListener('input', (e) => {
         const value = parseFloat(e.target.value);
         gameSettings.fogDensity = value;
         fogDensityValue.textContent = value.toFixed(5);
-        if (window.updateSkyBackground) window.updateSkyBackground();
+        if (window.updateSceneFog) window.updateSceneFog();
         saveSettings();
     });
 
@@ -338,10 +333,52 @@ function setupSettingsWindow() {
     showChunksToggle.addEventListener('change', onDebugToggle);
     showLODsToggle.addEventListener('change', onDebugToggle);
 
+    // Ground grid distance-fade controls
+    const gridFadeStartSlider = document.getElementById('grid-fade-start-slider');
+    const gridFadeStartValue = document.getElementById('grid-fade-start-value');
+    const gridFadeEndSlider = document.getElementById('grid-fade-end-slider');
+    const gridFadeEndValue = document.getElementById('grid-fade-end-value');
+    const gridFadeStartMin = parseFloat(gridFadeStartSlider.min);
+    const gridFadeEndMax = parseFloat(gridFadeEndSlider.max);
+    gameSettings.gridFadeStart = Math.max(gridFadeStartMin, Math.min(parseFloat(gridFadeStartSlider.max), Number(gameSettings.gridFadeStart) || 0.05));
+    gameSettings.gridFadeEnd = Math.max(parseFloat(gridFadeEndSlider.min), Math.min(gridFadeEndMax, Number(gameSettings.gridFadeEnd) || 0.22));
+    if (gameSettings.gridFadeEnd <= gameSettings.gridFadeStart) {
+        gameSettings.gridFadeEnd = Math.min(gridFadeEndMax, gameSettings.gridFadeStart + 0.02);
+    }
+    const syncGridFadeSliders = () => {
+        gridFadeStartSlider.value = gameSettings.gridFadeStart;
+        gridFadeStartValue.textContent = Number(gameSettings.gridFadeStart).toFixed(3);
+        gridFadeEndSlider.value = gameSettings.gridFadeEnd;
+        gridFadeEndValue.textContent = Number(gameSettings.gridFadeEnd).toFixed(3);
+    };
+    syncGridFadeSliders();
+    gridFadeStartSlider.addEventListener('input', (e) => {
+        const value = parseFloat(e.target.value);
+        gameSettings.gridFadeStart = value;
+        if (value > gameSettings.gridFadeEnd - 0.01) {
+            gameSettings.gridFadeEnd = Math.min(gridFadeEndMax, value + 0.02);
+        }
+        syncGridFadeSliders();
+        if (window.updateGridFadeSettings) window.updateGridFadeSettings(gameSettings);
+        saveSettings();
+    });
+    gridFadeEndSlider.addEventListener('input', (e) => {
+        const value = parseFloat(e.target.value);
+        gameSettings.gridFadeEnd = value;
+        if (value < gameSettings.gridFadeStart + 0.01) {
+            gameSettings.gridFadeStart = Math.max(gridFadeStartMin, value - 0.02);
+        }
+        syncGridFadeSliders();
+        if (window.updateGridFadeSettings) window.updateGridFadeSettings(gameSettings);
+        saveSettings();
+    });
+
     makeEditable(pixelRatioValue, pixelRatioSlider, (val) => val.toFixed(2));
     makeEditable(shadowMapValue, shadowMapSlider, (val) => val.toString());
     makeEditable(exposureValue, exposureSlider, (val) => val.toFixed(1));
     makeEditable(fogDensityValue, fogDensitySlider, (val) => val.toFixed(5));
+    makeEditable(gridFadeStartValue, gridFadeStartSlider, (val) => val.toFixed(3));
+    makeEditable(gridFadeEndValue, gridFadeEndSlider, (val) => val.toFixed(3));
 
     // Controls
     const mouseSensitivitySlider = document.getElementById('mouse-sensitivity-slider');
@@ -453,7 +490,7 @@ function setupSettingsWindow() {
             duration: 5.0, expPower: 20.0, endRadius: 1500, waveReach: 1.0,
             plusStart: 0.004, plusGrow: 0.025, lineStart: 0.006, lineGrow: 0.04,
             skyStart: 0.30, skyEnd: 0.88, skyDuration: 2.5, skyEase: 1.6, skyFeather: 0.055,
-            skyTileSize: 1.0, skyFloat: 0.13, skyWave: 0.6,
+            skyTileSize: 1.0, skyFloat: 0.35, skyWave: 0.25,
             transitionStart: 0.65, transitionEnd: 0.95
         };
         gameSettings.introAnimation = defaults;
