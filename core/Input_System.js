@@ -341,22 +341,13 @@ function onDocumentTouchEnd(event) {
 }
 
 function handleDocumentClick(event) {
-    const settingsWindow = document.getElementById('settings-window');
-
-    // Safety checks in case elements aren't loaded yet
-    if (!settingsWindow) return;
-
-    const clickedInsideSettings = settingsWindow.contains(event.target);
-
-    // Lock pointer + fullscreen when clicking into the game (and not on the settings window)
-    if (!clickedInsideSettings) {
-        if (!window.isPointerLocked && !window.isMobileDevice() && settingsWindow.style.display !== 'block') {
-            // Always enter fullscreen when focusing into the game (F11 is the only way out).
-            // Request pointer lock first while the click gesture is fresh, then fullscreen.
-            if (window.requestGamePointerLock) window.requestGamePointerLock();
-            if (window.requestGameFullscreen) window.requestGameFullscreen();
-            if (window.startIntroOnEnter) window.startIntroOnEnter();
-        }
+    // Lock pointer + fullscreen when clicking into the game
+    if (!window.isPointerLocked && !window.isMobileDevice()) {
+        // Always enter fullscreen when focusing into the game (F11 is the only way out).
+        // Request pointer lock first while the click gesture is fresh, then fullscreen.
+        if (window.requestGamePointerLock) window.requestGamePointerLock();
+        if (window.requestGameFullscreen) window.requestGameFullscreen();
+        if (window.startIntroOnEnter) window.startIntroOnEnter();
     }
 }
 
@@ -375,9 +366,6 @@ function onKeyDown(event) {
     // Don't capture game controls while typing in an actual input field.
     if (typing) return;
 
-    // UI Toggles
-    if (event.code === 'KeyM' && window.toggleSettingsWindow) { window.toggleSettingsWindow(); return; }
-
     // Dev Tools
     if (event.code === 'KeyN' && window.isDevMode && window.toggleNoClip) window.toggleNoClip();
     if (event.code === 'F3' && window.toggleDevMode) { event.preventDefault(); window.toggleDevMode(); }
@@ -395,13 +383,11 @@ function onKeyDown(event) {
             return;
         }
         const loadingScreen = document.getElementById('loading-screen');
-        const settingsWindow = document.getElementById('settings-window');
         window.exitGamePointerLock();
         if (loadingScreen) {
             loadingScreen.style.opacity = '1';
             loadingScreen.style.pointerEvents = 'auto';
         }
-        if (settingsWindow && settingsWindow.style.display === 'block' && window.toggleSettingsWindow) window.toggleSettingsWindow();
     }
 }
 
@@ -421,8 +407,6 @@ function onKeyUp(event) {
 
 function onPointerLockChange() {
     const loadingScreen = document.getElementById('loading-screen');
-    const settingsWindow = document.getElementById('settings-window');
-    const anyWindowOpen = settingsWindow && settingsWindow.style.display === 'block';
 
     if (document.pointerLockElement === window.renderer.domElement) {
         window.isPointerLocked = true;
@@ -433,7 +417,7 @@ function onPointerLockChange() {
         window.renderer.domElement.style.cursor = 'none';
     } else {
         window.isPointerLocked = false;
-        if (!anyWindowOpen && loadingScreen) {
+        if (loadingScreen) {
             loadingScreen.style.opacity = '1';
             loadingScreen.style.pointerEvents = 'auto';
         }

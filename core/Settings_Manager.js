@@ -58,7 +58,7 @@ window.gameSettings = {
     },
 
     // System
-    devMode: true,
+    devMode: false,
     invertY: false,
     fov: 90,
     playIntroOnLoad: true

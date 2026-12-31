@@ -7,10 +7,7 @@ let fpsCounterElement, loadingScreen, instructionsElement;
 let joystickContainer, joystick, mobileControlsElement, orientationMessage, gameElementsWrapper;
 let sprintSpriteDisplayElement, crouchSpriteDisplayElement, flyingSpriteDisplayElement;
 let announcementContainer, devOverlayElement;
-let settingsWindow, devModeToggle;
 let fpsGraphCanvas, fpsGraphCtx;
-let isDraggingSettings = false;
-let dragOffsetX, dragOffsetY;
 let lastFPSTouchTime = 0;
 let fpsTouchCount = 0;
 const doubleTapThreshold = 300;
@@ -46,8 +43,6 @@ function initUI() {
     crouchSpriteDisplayElement = document.getElementById('crouch-sprite-display');
     flyingSpriteDisplayElement = document.getElementById('flying-sprite-display');
 
-    devModeToggle = document.getElementById('dev-mode-toggle');
-
     fpsGraphCanvas = document.getElementById('fps-graph');
     fpsGraphCtx = fpsGraphCanvas.getContext('2d');
 
@@ -69,18 +64,13 @@ function initUI() {
     if (flyingSpriteDisplayElement) flyingSpriteDisplayElement.style.backgroundImage = `url(${SPRITE_STANDING})`;
 
     setupUIEventListeners();
-    setupSettingsWindow();
 
     // Initialize visibility based on current Dev Mode state
-    if (devModeToggle) devModeToggle.checked = window.isDevMode;
     if (fpsGraphCanvas) fpsGraphCanvas.style.display = window.isDevMode ? 'block' : 'none';
     if (devOverlayElement) devOverlayElement.style.display = window.isDevMode ? 'block' : 'none';
 }
 
 function setupUIEventListeners() {
-    // Stop propagation on settings window so clicks don't fall through
-    if (settingsWindow) settingsWindow.addEventListener('mousedown', (e) => e.stopPropagation());
-
     // Mobile specific UI listeners
     if (isMobileDevice()) {
         fpsCounterElement.addEventListener('touchstart', onFPSTouchStart, { passive: false });
@@ -116,21 +106,6 @@ function setupUIEventListeners() {
     }
 }
 
-// --- Window & UI Management ---
-
-function toggleSettingsWindow() {
-    const isVisible = settingsWindow.style.display === 'block';
-    if (isVisible) {
-        settingsWindow.style.display = 'none';
-        if (!isMobileDevice() && window.requestGamePointerLock) {
-            window.requestGamePointerLock();
-        }
-    } else {
-        settingsWindow.style.display = 'block';
-        if (window.isPointerLocked && window.exitGamePointerLock) window.exitGamePointerLock();
-    }
-}
-
 // --- Dev Mode Logic ---
 
 window.toggleDevMode = function () {
@@ -139,9 +114,6 @@ window.toggleDevMode = function () {
 
 window.setDevMode = function (enabled, announce) {
     window.isDevMode = !!enabled;
-
-    // Keep the visible Dev Mode checkbox in sync with F3 / persisted state
-    if (devModeToggle) devModeToggle.checked = window.isDevMode;
 
     // Toggle FPS Graph visibility
     if (fpsGraphCanvas) {
@@ -168,378 +140,16 @@ window.setDevMode = function (enabled, announce) {
     }
 };
 
-// --- Settings Window Logic ---
-
-function onSettingsMouseDown(e) {
-    isDraggingSettings = true;
-    dragOffsetX = e.clientX - settingsWindow.offsetLeft;
-    dragOffsetY = e.clientY - settingsWindow.offsetTop;
-}
-
-function onSettingsMouseMove(e) {
-    if (isDraggingSettings) {
-        let newX = e.clientX - dragOffsetX;
-        let newY = e.clientY - dragOffsetY;
-        const maxX = window.innerWidth - settingsWindow.offsetWidth;
-        const maxY = window.innerHeight - settingsWindow.offsetHeight;
-        settingsWindow.style.left = `${Math.max(0, Math.min(newX, maxX))}px`;
-        settingsWindow.style.top = `${Math.max(0, Math.min(newY, maxY))}px`;
-        if (settingsWindow.style.transform !== 'none') settingsWindow.style.transform = 'none';
-    }
-}
-
-function onSettingsMouseUp() {
-    isDraggingSettings = false;
-}
-
-function makeEditable(spanElement, sliderElement, formatFunction) {
-    spanElement.addEventListener('click', () => {
-        if (spanElement.dataset.editing === 'true') return;
-        const currentValue = parseFloat(spanElement.textContent);
-        const input = document.createElement('input');
-        input.type = 'number';
-        input.value = currentValue;
-        input.min = sliderElement.min;
-        input.max = sliderElement.max;
-        input.step = 'any';
-        spanElement.dataset.editing = 'true';
-        spanElement.parentNode.insertBefore(input, spanElement);
-        spanElement.parentNode.removeChild(spanElement);
-        input.focus();
-
-        const finalizeEdit = () => {
-            if (spanElement.dataset.editing !== 'true') return;
-            // Removing a focused input can fire 'blur' synchronously; finish state and
-            // detach listeners before mutating the DOM to prevent re-entrant replaceChild.
-            spanElement.dataset.editing = 'false';
-            input.removeEventListener('blur', finalizeEdit);
-            input.removeEventListener('keydown', handleKeydown);
-
-            const parent = input.parentNode;
-            if (!parent) return;
-
-            let newValue = parseFloat(input.value);
-            if (isNaN(newValue)) newValue = parseFloat(sliderElement.value);
-            newValue = Math.max(parseFloat(input.min), Math.min(parseFloat(input.max), newValue));
-            const step = parseFloat(sliderElement.step);
-            if (!isNaN(step) && step !== 0) newValue = Math.round(newValue / step) * step;
-            sliderElement.value = newValue;
-            spanElement.textContent = formatFunction(newValue);
-            parent.replaceChild(spanElement, input);
-            sliderElement.dispatchEvent(new Event('input', { bubbles: true }));
-        };
-        const handleKeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); finalizeEdit(); } };
-        input.addEventListener('blur', finalizeEdit);
-        input.addEventListener('keydown', handleKeydown);
-    });
-}
-
-function setupSettingsWindow() {
-    settingsWindow = document.getElementById('settings-window');
-    const settingsHeader = settingsWindow.querySelector('.window-header');
-    settingsHeader.addEventListener('mousedown', onSettingsMouseDown);
-    document.addEventListener('mousemove', onSettingsMouseMove);
-    document.addEventListener('mouseup', onSettingsMouseUp);
-
-    const gameSettings = window.gameSettings;
-
-    // Graphic Elements
-    const antialiasingToggle = document.getElementById('antialiasing-toggle');
-    const pixelRatioSlider = document.getElementById('pixel-ratio-slider');
-    const pixelRatioValue = document.getElementById('pixel-ratio-value');
-    const shadowMapSlider = document.getElementById('shadow-map-slider');
-    const shadowMapValue = document.getElementById('shadow-map-value');
-    const toneMappingSelect = document.getElementById('tone-mapping-select');
-    const exposureSlider = document.getElementById('exposure-slider');
-    const exposureValue = document.getElementById('exposure-value');
-    const fogToggle = document.getElementById('fog-toggle');
-    const fogDensitySlider = document.getElementById('fog-density-slider');
-    const fogDensityValue = document.getElementById('fog-density-value');
-
-    // Init Values
-    antialiasingToggle.checked = gameSettings.antialias;
-    pixelRatioSlider.value = gameSettings.pixelRatio;
-    pixelRatioValue.textContent = gameSettings.pixelRatio.toFixed(2);
-    shadowMapSlider.value = gameSettings.shadowMapSize;
-    shadowMapValue.textContent = gameSettings.shadowMapSize;
-    toneMappingSelect.value = gameSettings.toneMapping;
-    exposureSlider.value = gameSettings.toneMappingExposure;
-    exposureValue.textContent = gameSettings.toneMappingExposure.toFixed(1);
-    fogToggle.checked = gameSettings.fogEnabled;
-    fogDensitySlider.value = gameSettings.fogDensity;
-    fogDensityValue.textContent = gameSettings.fogDensity.toFixed(5);
-
-    // Graphic Listeners
-    antialiasingToggle.addEventListener('change', (e) => {
-        gameSettings.antialias = e.target.checked;
-        saveSettings();
-        createAnnouncement("Refresh required for this setting to take effect.", "assests/images/Blanck_Canvas/Global_Sprites/Alert.webp");
-    });
-    pixelRatioSlider.addEventListener('input', (e) => {
-        const value = parseFloat(e.target.value);
-        gameSettings.pixelRatio = value;
-        pixelRatioValue.textContent = value.toFixed(2);
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio, value));
-        saveSettings();
-    });
-    shadowMapSlider.addEventListener('input', (e) => {
-        const value = parseInt(e.target.value);
-        gameSettings.shadowMapSize = value;
-        shadowMapValue.textContent = value;
-        directionalLight.shadow.mapSize.width = value;
-        directionalLight.shadow.mapSize.height = value;
-        if (directionalLight.shadow.map) {
-            directionalLight.shadow.map.dispose();
-            directionalLight.shadow.map = null;
-        }
-        saveSettings();
-    });
-    toneMappingSelect.addEventListener('change', (e) => {
-        const value = parseInt(e.target.value);
-        renderer.toneMapping = value;
-        gameSettings.toneMapping = value;
-        saveSettings();
-    });
-    exposureSlider.addEventListener('input', (e) => {
-        const value = parseFloat(e.target.value);
-        renderer.toneMappingExposure = value;
-        gameSettings.toneMappingExposure = value;
-        exposureValue.textContent = value.toFixed(1);
-        saveSettings();
-    });
-    fogToggle.addEventListener('change', (e) => {
-        gameSettings.fogEnabled = e.target.checked;
-        if (window.updateSceneFog) window.updateSceneFog();
-        saveSettings();
-    });
-    fogDensitySlider.addEventListener('input', (e) => {
-        const value = parseFloat(e.target.value);
-        gameSettings.fogDensity = value;
-        fogDensityValue.textContent = value.toFixed(5);
-        if (window.updateSceneFog) window.updateSceneFog();
-        saveSettings();
-    });
-
-    const showChunksToggle = document.getElementById('show-chunks-toggle');
-    const showLODsToggle = document.getElementById('show-lods-toggle');
-    showChunksToggle.checked = !!gameSettings.showChunks;
-    showLODsToggle.checked = !!gameSettings.showLODs;
-    const onDebugToggle = () => {
-        gameSettings.showChunks = showChunksToggle.checked;
-        gameSettings.showLODs = showLODsToggle.checked;
-        if (window.updateGroundDebugVisuals) window.updateGroundDebugVisuals();
-        saveSettings();
-    };
-    showChunksToggle.addEventListener('change', onDebugToggle);
-    showLODsToggle.addEventListener('change', onDebugToggle);
-
-    // Ground grid distance-fade controls
-    const gridFadeStartSlider = document.getElementById('grid-fade-start-slider');
-    const gridFadeStartValue = document.getElementById('grid-fade-start-value');
-    const gridFadeEndSlider = document.getElementById('grid-fade-end-slider');
-    const gridFadeEndValue = document.getElementById('grid-fade-end-value');
-    const gridFadeStartMin = parseFloat(gridFadeStartSlider.min);
-    const gridFadeEndMax = parseFloat(gridFadeEndSlider.max);
-    gameSettings.gridFadeStart = Math.max(gridFadeStartMin, Math.min(parseFloat(gridFadeStartSlider.max), Number(gameSettings.gridFadeStart) || 0.25));
-    gameSettings.gridFadeEnd = Math.max(parseFloat(gridFadeEndSlider.min), Math.min(gridFadeEndMax, Number(gameSettings.gridFadeEnd) || 0.8));
-    if (gameSettings.gridFadeEnd <= gameSettings.gridFadeStart) {
-        gameSettings.gridFadeEnd = Math.min(gridFadeEndMax, gameSettings.gridFadeStart + 0.02);
-    }
-    const syncGridFadeSliders = () => {
-        gridFadeStartSlider.value = gameSettings.gridFadeStart;
-        gridFadeStartValue.textContent = Number(gameSettings.gridFadeStart).toFixed(3);
-        gridFadeEndSlider.value = gameSettings.gridFadeEnd;
-        gridFadeEndValue.textContent = Number(gameSettings.gridFadeEnd).toFixed(3);
-    };
-    syncGridFadeSliders();
-    gridFadeStartSlider.addEventListener('input', (e) => {
-        const value = parseFloat(e.target.value);
-        gameSettings.gridFadeStart = value;
-        if (value > gameSettings.gridFadeEnd - 0.01) {
-            gameSettings.gridFadeEnd = Math.min(gridFadeEndMax, value + 0.02);
-        }
-        syncGridFadeSliders();
-        if (window.updateGridFadeSettings) window.updateGridFadeSettings(gameSettings);
-        saveSettings();
-    });
-    gridFadeEndSlider.addEventListener('input', (e) => {
-        const value = parseFloat(e.target.value);
-        gameSettings.gridFadeEnd = value;
-        if (value < gameSettings.gridFadeStart + 0.01) {
-            gameSettings.gridFadeStart = Math.max(gridFadeStartMin, value - 0.02);
-        }
-        syncGridFadeSliders();
-        if (window.updateGridFadeSettings) window.updateGridFadeSettings(gameSettings);
-        saveSettings();
-    });
-
-    makeEditable(pixelRatioValue, pixelRatioSlider, (val) => val.toFixed(2));
-    makeEditable(shadowMapValue, shadowMapSlider, (val) => val.toString());
-    makeEditable(exposureValue, exposureSlider, (val) => val.toFixed(1));
-    makeEditable(fogDensityValue, fogDensitySlider, (val) => val.toFixed(5));
-    makeEditable(gridFadeStartValue, gridFadeStartSlider, (val) => val.toFixed(3));
-    makeEditable(gridFadeEndValue, gridFadeEndSlider, (val) => val.toFixed(3));
-
-    // Controls
-    const mouseSensitivitySlider = document.getElementById('mouse-sensitivity-slider');
-    const mouseSensitivityValue = document.getElementById('mouse-sensitivity-value');
-    mouseSensitivitySlider.value = gameSettings.mouseSensitivity;
-    mouseSensitivityValue.textContent = gameSettings.mouseSensitivity.toFixed(4);
-    mouseSensitivitySlider.addEventListener('input', (e) => {
-        const value = parseFloat(e.target.value);
-        gameSettings.mouseSensitivity = value;
-        mouseSensitivityValue.textContent = value.toFixed(4);
-        saveSettings();
-    });
-    makeEditable(mouseSensitivityValue, mouseSensitivitySlider, (val) => val.toFixed(4));
-
-    const invertYToggle = document.getElementById('invert-y-toggle');
-    invertYToggle.checked = !!gameSettings.invertY;
-    window.isYAxisInverted = !!gameSettings.invertY;
-    invertYToggle.addEventListener('change', (e) => {
-        gameSettings.invertY = e.target.checked;
-        window.isYAxisInverted = e.target.checked;
-        saveSettings();
-    });
-
-    const fovSlider = document.getElementById('fov-slider');
-    const fovValue = document.getElementById('fov-value');
-    fovSlider.value = gameSettings.fov;
-    fovValue.textContent = String(gameSettings.fov);
-    window.camera.fov = gameSettings.fov;
-    window.camera.updateProjectionMatrix();
-    fovSlider.addEventListener('input', (e) => {
-        const value = parseFloat(e.target.value);
-        gameSettings.fov = value;
-        fovValue.textContent = String(value);
-        window.camera.fov = value;
-        window.camera.updateProjectionMatrix();
-        saveSettings();
-    });
-    makeEditable(fovValue, fovSlider, (val) => val.toFixed(0));
-
-    // Intro Animation controls
-    const introSliders = [
-        ['intro-duration-slider', 'intro-duration-value', 'duration', (v) => v.toFixed(1)],
-        ['intro-exp-power-slider', 'intro-exp-power-value', 'expPower', (v) => v.toFixed(1)],
-        ['intro-end-radius-slider', 'intro-end-radius-value', 'endRadius', (v) => v.toFixed(0)],
-        ['intro-plus-start-slider', 'intro-plus-start-value', 'plusStart', (v) => v.toFixed(3)],
-        ['intro-plus-grow-slider', 'intro-plus-grow-value', 'plusGrow', (v) => v.toFixed(3)],
-        ['intro-line-start-slider', 'intro-line-start-value', 'lineStart', (v) => v.toFixed(3)],
-        ['intro-line-grow-slider', 'intro-line-grow-value', 'lineGrow', (v) => v.toFixed(3)],
-        ['intro-sky-start-slider', 'intro-sky-start-value', 'skyStart', (v) => v.toFixed(2)],
-        ['intro-sky-end-slider', 'intro-sky-end-value', 'skyEnd', (v) => v.toFixed(2)],
-        ['intro-sky-duration-slider', 'intro-sky-duration-value', 'skyDuration', (v) => v.toFixed(2) + 'x'],
-        ['intro-sky-ease-slider', 'intro-sky-ease-value', 'skyEase', (v) => v.toFixed(1)],
-        ['intro-sky-feather-slider', 'intro-sky-feather-value', 'skyFeather', (v) => v.toFixed(3)],
-        ['intro-sky-tile-size-slider', 'intro-sky-tile-size-value', 'skyTileSize', (v) => v.toFixed(2)],
-        ['intro-sky-float-slider', 'intro-sky-float-value', 'skyFloat', (v) => v.toFixed(2)],
-        ['intro-sky-wave-slider', 'intro-sky-wave-value', 'skyWave', (v) => v.toFixed(2)],
-        ['intro-transition-start-slider', 'intro-transition-start-value', 'transitionStart', (v) => v.toFixed(2)],
-        ['intro-transition-end-slider', 'intro-transition-end-value', 'transitionEnd', (v) => v.toFixed(2)]
-    ];
-    gameSettings.introAnimation = gameSettings.introAnimation || {};
-
-    const syncIntroSliders = () => {
-        for (const [sliderId, valueId, key, fmt] of introSliders) {
-            const slider = document.getElementById(sliderId);
-            const label = document.getElementById(valueId);
-            slider.value = gameSettings.introAnimation[key];
-            label.textContent = fmt(parseFloat(slider.value));
-        }
-    };
-    syncIntroSliders();
-
-    for (const [sliderId, valueId, key, fmt] of introSliders) {
-        const slider = document.getElementById(sliderId);
-        const label = document.getElementById(valueId);
-        slider.addEventListener('input', (e) => {
-            const value = parseFloat(e.target.value);
-            gameSettings.introAnimation[key] = value;
-            label.textContent = fmt(value);
-            // Ensure end times stay after their corresponding start times
-            if (key === 'transitionStart' && value >= gameSettings.introAnimation.transitionEnd) {
-                gameSettings.introAnimation.transitionEnd = Math.min(1, value + 0.05);
-                syncIntroSliders();
-            }
-            if (key === 'skyStart' && value >= gameSettings.introAnimation.skyEnd - 0.08) {
-                gameSettings.introAnimation.skyEnd = Math.min(0.98, value + 0.08);
-                syncIntroSliders();
-            }
-            if (key === 'skyEnd' && value <= gameSettings.introAnimation.skyStart + 0.08) {
-                gameSettings.introAnimation.skyStart = Math.max(0.05, value - 0.08);
-                syncIntroSliders();
-            }
-            if (key === 'skyTileSize' && window.rebuildIntroSkyTiles) {
-                window.rebuildIntroSkyTiles();
-            }
-            saveSettings();
-        });
-        makeEditable(label, slider, fmt);
-    }
-
-    const introEnabledToggle = document.getElementById('intro-enabled-toggle');
-    introEnabledToggle.checked = gameSettings.playIntroOnLoad !== false;
-    introEnabledToggle.addEventListener('change', (e) => {
-        gameSettings.playIntroOnLoad = e.target.checked;
-        saveSettings();
-    });
-
-    document.getElementById('intro-reset-defaults-btn').addEventListener('click', () => {
-        const defaults = {
-            duration: 5.0, expPower: 20.0, endRadius: 1500, waveReach: 1.0,
-            plusStart: 0.004, plusGrow: 0.025, lineStart: 0.006, lineGrow: 0.04,
-            skyStart: 0.30, skyEnd: 0.88, skyDuration: 2.5, skyEase: 1.6, skyFeather: 0.055,
-            skyTileSize: 1.0, skyFloat: 0.35, skyWave: 0.25,
-            transitionStart: 0.65, transitionEnd: 0.95
-        };
-        gameSettings.introAnimation = defaults;
-        syncIntroSliders();
-        saveSettings();
-        if (window.rebuildIntroSkyTiles) window.rebuildIntroSkyTiles();
-        createAnnouncement('Intro animation reset to defaults', "assests/images/Blanck_Canvas/Global_Sprites/Alert.webp");
-    });
-
-    document.getElementById('replay-intro-btn').addEventListener('click', () => {
-        if (window.startIntroAnimation) {
-            // The intro's ground wave expands from the world origin, so return the
-            // player to the start before replaying (the old boundary reset used to do
-            // this implicitly). Keeps the intro correct from anywhere in the endless world.
-            if (window.camera) {
-                window.camera.position.set(0, 5.0, 0);
-                window.cameraYaw = 0;
-                window.cameraPitch = 0;
-                window.currentBaseCameraHeight = 5.0;
-                if (window.player && window.player.velocity) window.player.velocity.set(0, 0, 0);
-                if (window.updateInfiniteGround) window.updateInfiniteGround();
-            }
-            window.startIntroAnimation();
-            createAnnouncement('Replaying intro animation', "assests/images/Blanck_Canvas/Global_Sprites/Alert.webp");
-        }
-    });
-
-    // System
-    if (devModeToggle) {
-        devModeToggle.checked = window.isDevMode;
-        devModeToggle.addEventListener('change', (e) => window.setDevMode(e.target.checked, true));
-    }
-
-    document.getElementById('reset-settings-btn').addEventListener('click', () => {
-        localStorage.removeItem('blankCanvasSettings');
-        location.reload();
-    });
-}
-
 function updateInstructions() {
     let instructionsText = "";
 
     // Check if input type just changed to prevent flickering
     if (isMobileDevice()) {
-        instructionsText = `Tap to Enter!<br>Double-tap FPS to open Settings`;
+        instructionsText = `Tap to Enter!<br>Double-tap FPS to toggle Dev Mode`;
     } else if (window.isGamepadConnected()) {
         instructionsText = `Press Start to Play<br>L Joystick to move<br>R Joystick to look around<br>A / X to jump<br>B / O to Crouch<br>X / Square to Sprint`;
     } else {
-        instructionsText = `Click to enter!<br>Use Arrow Keys or WASD to move<br>M for Settings<br>Press ESC to release mouse<br>Hold SHIFT for Sprint<br>Hold CTRL for Crouch<br>Press SPACE to Jump`;
+        instructionsText = `Click to enter!<br>Use Arrow Keys or WASD to move<br>Press ESC to release mouse<br>Hold SHIFT for Sprint<br>Hold CTRL for Crouch<br>Press SPACE to Jump`;
     }
 
     if (instructionsElement) instructionsElement.innerHTML = instructionsText;
@@ -708,7 +318,7 @@ function onFPSTouchStart(event) {
     else fpsTouchCount = 1;
     lastFPSTouchTime = currentTime;
     if (fpsTouchCount === 2) {
-        toggleSettingsWindow();
+        if (window.toggleDevMode) window.toggleDevMode();
         fpsTouchCount = 0;
     }
 }
@@ -778,8 +388,7 @@ window.updateGamepadSpriteDisplays = function () {
 }
 
 window.updateCursorVisibility = function () {
-    const anyWindowOpen = settingsWindow && settingsWindow.style.display === 'block';
-    if (anyWindowOpen || window.isLoadingScreenVisible) renderer.domElement.style.cursor = 'grab';
+    if (window.isLoadingScreenVisible) renderer.domElement.style.cursor = 'grab';
     else if (window.isPointerLocked) renderer.domElement.style.cursor = 'none';
     else if (window.isGamepadConnected()) renderer.domElement.style.cursor = window.isMouseActive ? 'grab' : 'none';
     else renderer.domElement.style.cursor = 'grab';
