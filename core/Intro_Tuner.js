@@ -26,15 +26,16 @@
     });
 
     const DEFAULT_OPENING = Object.freeze({
-        popIn: 0.34 / 1.5,
-        hold: 0.30 / 1.5,
-        popOut: 0.20 / 1.5,
-        gap: 0.30 / 1.5,
-        popIn2: 0.34 / 1.5,
-        open: 1.15 / 2,
+        popIn: 0.15,
+        hold: 0.095,
+        popOut: 0.105,
+        gap: 0.05,
+        popIn2: 0.5,
+        open: 0.36,
         windowLag: 0.06,
+        groundFade: 0.6,
         cornerSize: 10,
-        exitOvershoot: 1.12
+        exitOvershoot: 2
     });
 
     const DEFAULT_INTRO_ANIMATION = Object.freeze({
@@ -81,8 +82,9 @@
         { key: 'popIn2', label: 'Pop In 2 (s)', min: 0.01, max: 2, step: 0.005, digits: 3 },
         { key: 'open', label: 'Window Open (s)', min: 0.05, max: 4, step: 0.005, digits: 3 },
         { key: 'windowLag', label: 'Window Lag (s)', min: 0, max: 0.5, step: 0.005, digits: 3 },
+        { key: 'groundFade', label: 'Ground Fade (s)', min: 0, max: 3, step: 0.01, digits: 2 },
         { key: 'cornerSize', label: 'Corner Size (%)', min: 2, max: 30, step: 0.5, digits: 1 },
-        { key: 'exitOvershoot', label: 'Exit Overshoot (×)', min: 1, max: 2, step: 0.02, digits: 2 }
+        { key: 'exitOvershoot', label: 'Exit Overshoot (×)', min: 1, max: 3, step: 0.02, digits: 2 }
     ];
 
     const CAMERA_FIELDS = [

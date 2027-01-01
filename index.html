@@ -17,6 +17,7 @@
             <div id="boot-loader-title" class="boot-loader-title">LOADING</div>
             <div class="boot-loader-bar"><div id="boot-loader-progress-fill"></div></div>
             <div id="boot-loader-detail">Preparing assets…</div>
+            <div id="boot-loader-prompt" class="boot-loader-prompt">Press any key or button to start</div>
         </div>
     </div>
 
@@ -204,6 +205,7 @@
         let lastFpsUpdateTime = 0;
         const fpsUpdateInterval = 100;
         window.isGameBooted = false;
+        window.isWaitingForStartInput = false;
         if (typeof window.isDevMode === 'undefined') window.isDevMode = false;
 
         // --- Boot Loader Overlay ---
@@ -250,12 +252,66 @@
             updateBootLoaderDisplay(window.BootPreloader ? window.BootPreloader.getTasks() : []);
         };
 
+        window.setBootLoaderWaiting = function (waiting) {
+            window.isWaitingForStartInput = !!waiting;
+            const loader = document.getElementById('boot-loader');
+            if (!loader) return;
+            loader.classList.toggle('is-waiting', !!waiting);
+            if (waiting) {
+                const title = document.getElementById('boot-loader-title');
+                const detail = document.getElementById('boot-loader-detail');
+                if (title) title.textContent = 'READY';
+                if (detail) detail.textContent = 'All assets ready';
+            }
+        };
+
+        window.clearBootWaitForStart = function () {
+            window.setBootLoaderWaiting(false);
+        };
+
         window.hideBootLoader = function () {
+            window.clearBootWaitForStart();
             const loader = document.getElementById('boot-loader');
             if (!loader) return;
             loader.classList.add('is-hidden');
             loader.setAttribute('aria-hidden', 'true');
         };
+
+        // Loading is finished: stay on the loader until any key / mouse button / touch /
+        // controller button is pressed, then start the opening/intro sequence.
+        window.startFromBootWait = function () {
+            if (!window.isWaitingForStartInput) return false;
+            if (!window.isLandscape) return false;
+            window.clearBootWaitForStart();
+            if (window.hideBootLoader) window.hideBootLoader();
+            if (window.tryStartIntroSequence) window.tryStartIntroSequence();
+            return true;
+        };
+
+        function shouldIgnoreBootStartKey(event) {
+            const code = event.code || '';
+            if (code === 'F1' || code === 'F2' || code === 'F3' || code === 'F4' || code === 'F11') return true;
+            const target = event.target;
+            if (target && target.closest && target.closest('#intro-tuner')) return true;
+            if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' ||
+                target.tagName === 'SELECT' || target.isContentEditable)) return true;
+            return false;
+        }
+
+        window.addEventListener('keydown', function (event) {
+            if (!window.isWaitingForStartInput || event.repeat) return;
+            if (shouldIgnoreBootStartKey(event)) return;
+            window.startFromBootWait();
+        }, true);
+
+        function handleBootStartPointer(event) {
+            if (!window.isWaitingForStartInput) return;
+            const target = event.target;
+            if (target && target.closest && target.closest('#intro-tuner')) return;
+            window.startFromBootWait();
+        }
+        window.addEventListener('pointerdown', handleBootStartPointer, true);
+        window.addEventListener('touchstart', handleBootStartPointer, { capture: true, passive: true });
 
         // --- Entry Point ---
         let bootSequenceRunId = 0;
@@ -263,6 +319,7 @@
             options = options || {};
             const runId = ++bootSequenceRunId;
             window.isGameBooted = false;
+            if (window.clearBootWaitForStart) window.clearBootWaitForStart();
             if (window.showBootLoader) window.showBootLoader();
             const preload = window.BootPreloader ? window.BootPreloader.whenReady() : Promise.resolve();
             const ready = Promise.resolve(preload).catch(function (error) {
@@ -275,10 +332,9 @@
             return Promise.all([ready, minDelay]).then(function () {
                 if (runId !== bootSequenceRunId) return;
                 window.isGameBooted = true;
-                if (window.hideBootLoader) window.hideBootLoader();
-                // Start the opening once all preload tasks are done and the screen is landscape.
-                // More preload steps can be appended with window.BootPreloader.add(name, task).
-                if (window.tryStartIntroSequence) window.tryStartIntroSequence();
+                // Keep the loading screen visible until the player presses any button.
+                if (window.setBootLoaderWaiting) window.setBootLoaderWaiting(true);
+                else window.isWaitingForStartInput = true;
             });
         };
 
@@ -336,6 +392,17 @@
             }
 
             try {
+                // Wait at the ready loader screen; any controller button starts the game too.
+                if (window.isWaitingForStartInput && navigator.getGamepads) {
+                    const pads = navigator.getGamepads();
+                    for (let i = 0; i < pads.length; i++) {
+                        const pad = pads[i];
+                        if (pad && pad.buttons && Array.prototype.some.call(pad.buttons, function (b) { return b && b.pressed; })) {
+                            if (window.startFromBootWait && window.startFromBootWait()) break;
+                        }
+                    }
+                }
+
                 const currentTime = performance.now();
                 const deltaTime = Math.min(0.1, clock.getDelta()); // Cap delta to prevent huge jumps
                 const fps = 1 / deltaTime;

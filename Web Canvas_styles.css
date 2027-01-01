@@ -78,6 +78,30 @@ canvas {
     text-overflow: ellipsis;
 }
 
+.boot-loader-prompt {
+    display: none;
+    margin-top: 24px;
+    color: #f5f9ff;
+    font-family: 'Minecraft', cursive;
+    font-size: 16px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    animation: boot-loader-prompt-pulse 1.6s ease-in-out infinite;
+}
+
+#boot-loader.is-waiting .boot-loader-prompt {
+    display: block;
+}
+
+#boot-loader.is-waiting .boot-loader-bar {
+    border-color: rgba(0, 140, 255, 0.9);
+}
+
+@keyframes boot-loader-prompt-pulse {
+    0%, 100% { opacity: 0.45; }
+    50% { opacity: 1; }
+}
+
 /* --- Pre-intro L-corner opening --- */
 #pre-intro {
     position: fixed;
@@ -86,7 +110,12 @@ canvas {
     display: none;
     overflow: hidden;
     pointer-events: none;
-    /* Transparent so the opening reveals the real world/intro underneath. */
+    /* Normal mode hides the whole world behind pure white until the opening
+       finishes and the ground fades in. Skip mode shows the title scene instead. */
+    background: #ffffff;
+}
+
+#pre-intro.pre-intro-reveal-scene {
     background: transparent;
 }
 

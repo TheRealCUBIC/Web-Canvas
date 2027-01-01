@@ -1407,6 +1407,9 @@ function updateIntroSkySystem(t, state) {
 function updateGridTransition(settings) {
     const u = window.ground && window.ground.material && window.ground.material.userData.gridUniforms;
     if (!u) return;
+    // Keep the ground in its blank pre-intro state while the white opening/ground
+    // fade is still running; the intro takes over these uniforms once it starts.
+    if (window.__preIntroBlankGround) return;
     if (!(window.isIntroAnimationPlaying && window.updateIntroAnimation)) {
         u.uTransition.value = settings.gridTransition || 0;
         u.uIntroT.value = 0;

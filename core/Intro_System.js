@@ -40,26 +40,26 @@
     window.isPlayerControlEnabled = false;
 
     // Pre-intro opening: black screen -> 4 L corners form a plus -> hold -> vanish ->
-    // gap -> reappear -> corners travel to the screen corners, opening a window over
-    // the world. Normal mode keeps the intro stopped until the window has fully opened;
-    // skip mode keeps the title camera spinning behind it at its normal menu speed.
+    // gap -> reappear -> corners travel to the screen corners, opening a white window.
+    // Normal mode then fades the ground in and only starts the intro once the fade has
+    // finished; skip mode keeps the title camera spinning behind it at menu speed.
     // Kept mutable so the Intro Tuner can adjust the opening live.
     const PRE_INTRO_OPENING_DEFAULTS = Object.freeze({
-        // The pop-in/out section runs 1.5x faster than the original timing.
-        popIn: 0.34 / 1.5,
-        hold: 0.30 / 1.5,
-        popOut: 0.20 / 1.5,
-        gap: 0.30 / 1.5,
-        popIn2: 0.34 / 1.5,
-        // Window opening runs 2x faster than the original timing.
-        open: 1.15 / 2,
+        popIn: 0.15,
+        hold: 0.095,
+        popOut: 0.105,
+        gap: 0.05,
+        popIn2: 0.5,
+        open: 0.36,
         // The curtain hole trails the moving brackets briefly so they are visibly
         // separated from the window edge instead of moving as one connected piece.
         windowLag: 0.06,
+        // Time for the white overlay to fade away and reveal the blank ground.
+        groundFade: 0.6,
         // Geometry tuning: corner box size as % of the short edge, and how far the
         // brackets travel past the bar thickness when exiting the screen.
         cornerSize: 10,
-        exitOvershoot: 1.12
+        exitOvershoot: 2
     });
     const PRE_INTRO_OPENING = Object.assign({}, PRE_INTRO_OPENING_DEFAULTS);
     window.PRE_INTRO_OPENING = PRE_INTRO_OPENING;
@@ -74,7 +74,7 @@
     }
 
     const preIntro = {
-        phase: 'idle', // idle | pop1 | hold1 | out1 | gap | pop2 | open | done
+        phase: 'idle', // idle | pop1 | hold1 | out1 | gap | pop2 | open | groundFade | done
         elapsed: 0,
         active: false,
         completed: false,
@@ -174,14 +174,40 @@
         }
     }
 
-    // Blank white top-down canvas shown behind the opening when the long intro will play.
+    // Put the ground into the same blank (no grid yet) state as the first frame of
+    // the intro animation, so fading the white opening away reveals just the ground.
+    function setPreIntroBlankGroundUniforms() {
+        const u = window.ground && window.ground.material && window.ground.material.userData.gridUniforms;
+        if (!u) return;
+        const cfg = (window.gameSettings && window.gameSettings.introAnimation) || {};
+        const num = (value, fallback) => {
+            const parsed = Number(value);
+            return Number.isFinite(parsed) ? parsed : fallback;
+        };
+        const endRadius = Math.max(10, num(cfg.endRadius, 1500));
+        const waveReach = Math.max(0.05, Math.min(1, num(cfg.waveReach, 1)));
+        const gt = window.gameSettings ? Number(window.gameSettings.gridTransition) : 0;
+        if (u.uTransition) u.uTransition.value = Number.isFinite(gt) ? gt : 0;
+        if (u.uIntroT) u.uIntroT.value = 0;
+        if (u.uIntroEndRadius) u.uIntroEndRadius.value = endRadius;
+        if (u.uIntroPower) u.uIntroPower.value = Math.max(1.01, num(cfg.expPower, 20));
+        if (u.uIntroWaveRadius) u.uIntroWaveRadius.value = endRadius * waveReach;
+        if (u.uPlusStart) u.uPlusStart.value = Math.max(0, num(cfg.plusStart, 0.004));
+        if (u.uPlusGrow) u.uPlusGrow.value = Math.max(0.005, num(cfg.plusGrow, 0.025));
+        if (u.uLineStart) u.uLineStart.value = Math.max(0, num(cfg.lineStart, 0.006));
+        if (u.uLineGrow) u.uLineGrow.value = Math.max(0.01, num(cfg.lineGrow, 0.04));
+        if (u.uIntro2DMix) u.uIntro2DMix.value = 0;
+    }
+
+    // Blank top-down ground shown after the white opening fades and before the intro.
     function preparePreIntroBlankVisualBackdrop() {
         if (window.__introState) {
             window.__introState.active = false;
             window.__introState.elapsed = 0;
         }
         window.isIntroAnimationPlaying = false;
-        resetGroundIntroUniforms();
+        window.__preIntroBlankGround = true;
+        setPreIntroBlankGroundUniforms();
         if (window.scene && window.scene.background && window.scene.background.isColor) {
             window.scene.background.setHex(0xffffff);
         }
@@ -192,6 +218,7 @@
     function prepareTitleMenuVisualBackdrop() {
         if (window.__introState) window.__introState.active = false;
         window.isIntroAnimationPlaying = false;
+        window.__preIntroBlankGround = false;
         resetGroundIntroUniforms();
         if (window.setSkyBackgroundMode) window.setSkyBackgroundMode('full');
     }
@@ -291,6 +318,7 @@
         let opacity = 0;
         let moveProgress = 0;
         let windowProgress = 0;
+        let rootOpacity = 1;
 
         if (phase === 'pop1' || phase === 'pop2' || phase === 'hold1') {
             // Instant appearance/hold: no fade or scale animation.
@@ -310,7 +338,17 @@
             windowProgress = clamp01((preIntro.elapsed - lag) / Math.max(0.001, duration - lag));
             scale = 1;
             opacity = 1;
+        } else if (phase === 'groundFade') {
+            // Window is fully open: fade the white overlay away to reveal the ground.
+            const duration = Math.max(0.001, getPreIntroOpeningValue('groundFade', 0));
+            const t = clamp01(preIntro.elapsed / duration);
+            moveProgress = 1;
+            windowProgress = 1;
+            scale = 0;
+            opacity = 0;
+            rootOpacity = 1 - smoothstep01(t);
         }
+        if (els.root) els.root.style.opacity = String(rootOpacity);
 
         const boxes = getPreIntroCornerBoxes(moveProgress, W, H, S);
         for (const key of ['tl', 'tr', 'bl', 'br']) {
@@ -349,6 +387,7 @@
         if (!els) return;
         els.root.classList.remove('is-active');
         els.root.setAttribute('aria-hidden', 'true');
+        els.root.style.opacity = '';
     }
 
     function cancelPreIntroOverlay() {
@@ -363,6 +402,7 @@
     function startPreIntroSequence(options) {
         options = options || {};
         preIntro.forceIntro = !!options.forceIntro;
+        if (window.clearBootWaitForStart) window.clearBootWaitForStart();
 
         // Reset any current intro/menu/entering state before the opening starts.
         sequence.phase = 'idle';
@@ -437,10 +477,13 @@
             // Hand the already-spinning title camera over to the menu at the same
             // orbit time so there is no snap or speed change.
             enterTitleMenuDirectly(orbitElapsed);
-        } else if (sequence.phase === 'idle') {
-            // Normal mode / skipped opening: the intro starts only now that the
-            // window is fully open and the overlay is gone.
-            beginSequence();
+        } else {
+            window.__preIntroBlankGround = false;
+            if (sequence.phase === 'idle') {
+                // Normal mode / skipped opening: the intro starts only now that the
+                // opening and ground fade are complete and the overlay is gone.
+                beginSequence();
+            }
         }
     }
 
@@ -470,6 +513,7 @@
             else if (phase === 'gap') duration = getPreIntroOpeningValue('gap', 0);
             else if (phase === 'pop2') duration = getPreIntroOpeningValue('popIn2', 0);
             else if (phase === 'open') duration = getPreIntroOpeningValue('open', 0.001);
+            else if (phase === 'groundFade') duration = getPreIntroOpeningValue('groundFade', 0);
             else return;
 
             if (preIntro.elapsed < duration) break;
@@ -481,6 +525,12 @@
             else if (phase === 'pop2') {
                 preIntro.phase = 'open';
             } else if (phase === 'open') {
+                if (preIntro.revealScene) {
+                    finishPreIntroOpening();
+                    return;
+                }
+                preIntro.phase = 'groundFade';
+            } else if (phase === 'groundFade') {
                 finishPreIntroOpening();
                 return;
             }
@@ -493,6 +543,8 @@
     // Jump straight to the title/main menu (full sky, title orbit pose, menu visible).
     // Optional orbitElapsed preserves the pre-intro title orbit angle during handoff.
     function enterTitleMenuDirectly(orbitElapsed) {
+        if (window.clearBootWaitForStart) window.clearBootWaitForStart();
+        if (window.hideBootLoader) window.hideBootLoader();
         if (window.exitGamePointerLock) window.exitGamePointerLock();
         const duration = getBaseIntroDuration();
         const parsedOrbit = Number(orbitElapsed);
@@ -522,6 +574,8 @@
 
     function startExistingIntroNow() {
         if (!window.isLandscape) return false;
+        if (window.clearBootWaitForStart) window.clearBootWaitForStart();
+        if (window.hideBootLoader) window.hideBootLoader();
         cancelPreIntroOverlay();
         sequence.phase = 'idle';
         sequence.elapsed = 0;
@@ -550,6 +604,7 @@
     };
 
     window.resetIntroForBoot = function () {
+        if (window.clearBootWaitForStart) window.clearBootWaitForStart();
         cancelPreIntroOverlay();
         preIntro.phase = 'idle';
         preIntro.completed = false;
@@ -628,7 +683,10 @@
     function beginSequence() {
         if (sequence.phase !== 'idle') return;
         if (!window.isLandscape) return;
+        if (window.clearBootWaitForStart) window.clearBootWaitForStart();
+        if (window.hideBootLoader) window.hideBootLoader();
         if (preIntro.active) cancelPreIntroOverlay();
+        window.__preIntroBlankGround = false;
 
         sequence.phase = 'intro';
         sequence.elapsed = 0;
@@ -692,6 +750,7 @@
     // Called once preload tasks have finished and whenever orientation becomes landscape.
     window.tryStartIntroSequence = function () {
         if (!window.isGameBooted) return;
+        if (window.isWaitingForStartInput) return;
         if (!window.isLandscape) return;
         if (preIntro.active) return;
         if (preIntro.completed && sequence.phase === 'idle') {
