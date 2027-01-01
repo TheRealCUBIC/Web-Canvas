@@ -512,6 +512,8 @@
         '/where - Show your coordinates',
         '/fly [on|off] - Toggle flight',
         '/noclip [on|off] - Toggle NoClip (Dev Mode only)',
+        '/chunks [on|off] - Toggle chunk visualiser (Dev Mode only)',
+        '/lods [on|off] - Toggle LOD visualiser (Dev Mode only)',
         '/clear - Clear chat'
     ];
 
@@ -522,7 +524,9 @@
         where: 'Usage: /where - Show your current coordinates and facing. Alias: /pos.',
         spawn: 'Usage: /spawn - Teleport back to the spawn point (0, 5, 0).',
         fly: 'Usage: /fly [on|off] - Toggle flight, or turn it on/off.',
-        noclip: 'Usage: /noclip [on|off] - Toggle NoClip (requires Dev Mode, F3).'
+        noclip: 'Usage: /noclip [on|off] - Toggle NoClip (requires Dev Mode, F3).',
+        chunks: 'Usage: /chunks [on|off] - Toggle the cubic chunk visualiser (requires Dev Mode, F3).',
+        lods: 'Usage: /lods [on|off] - Toggle the LOD boundary visualiser (requires Dev Mode, F3).'
     };
 
     const ALIASES = {
@@ -533,7 +537,7 @@
     };
 
     const SUGGESTION_CANDIDATES = [
-        'help', 'tp', 'teleport', 'clear', 'where', 'pos', 'spawn', 'fly', 'noclip'
+        'help', 'tp', 'teleport', 'clear', 'where', 'pos', 'spawn', 'fly', 'noclip', 'chunks', 'lods'
     ];
 
     const COMMAND_SUGGESTION_ENTRIES = [
@@ -543,6 +547,8 @@
         { value: 'where', detail: 'Show your coordinates and facing' },
         { value: 'fly', detail: 'Toggle flight' },
         { value: 'noclip', detail: 'Toggle NoClip (requires Dev Mode)' },
+        { value: 'chunks', detail: 'Toggle chunk visualiser (requires Dev Mode)' },
+        { value: 'lods', detail: 'Toggle LOD visualiser (requires Dev Mode)' },
         { value: 'clear', detail: 'Clear all chat messages' }
     ];
 
@@ -609,6 +615,36 @@
         if (value === 'on' || value === 'true' || value === '1') return true;
         if (value === 'off' || value === 'false' || value === '0') return false;
         return null;
+    }
+
+    function toggleDevVisualizer(args, field, label, usage) {
+        if (args.length > 1) {
+            addSystemMessage('Usage: ' + usage, 'error');
+            return;
+        }
+        if (!window.isDevMode) {
+            addSystemMessage(label + ' requires Dev Mode. Press F3 to enable Dev Mode first.', 'error');
+            return;
+        }
+        const settings = window.gameSettings || (window.gameSettings = {});
+        let target;
+        if (args.length === 0) {
+            target = !settings[field];
+        } else {
+            target = parseOnOffArg(args[0]);
+            if (target === null) {
+                addSystemMessage("Invalid option '" + args[0] + "'. Usage: " + usage, 'error');
+                return;
+            }
+        }
+        if (target === !!settings[field]) {
+            addSystemMessage(label + ' is already ' + (target ? 'on' : 'off') + '.', 'info');
+            return;
+        }
+        settings[field] = target;
+        if (window.saveSettings) window.saveSettings();
+        if (window.updateGroundDebugVisuals) window.updateGroundDebugVisuals();
+        addSystemMessage(label + ' ' + (target ? 'enabled' : 'disabled') + '.', 'success');
     }
 
     function parseCoordinate(token, base) {
@@ -815,6 +851,12 @@
             }
             window.setNoClip(target);
             addSystemMessage('NoClip ' + (target ? 'enabled' : 'disabled') + '.', 'success');
+        },
+        chunks: function (args) {
+            toggleDevVisualizer(args, 'showChunks', 'Chunk visualiser', '/chunks [on|off]');
+        },
+        lods: function (args) {
+            toggleDevVisualizer(args, 'showLODs', 'LOD visualiser', '/lods [on|off]');
         }
     };
 
@@ -940,6 +982,20 @@
             return [
                 { value: 'on', detail: 'Enable NoClip (requires Dev Mode)' },
                 { value: 'off', detail: 'Disable NoClip' }
+            ];
+        }
+        if (commandKey === 'chunks') {
+            if (argIndex !== 0) return [];
+            return [
+                { value: 'on', detail: 'Show chunk visualiser (requires Dev Mode)' },
+                { value: 'off', detail: 'Hide chunk visualiser' }
+            ];
+        }
+        if (commandKey === 'lods') {
+            if (argIndex !== 0) return [];
+            return [
+                { value: 'on', detail: 'Show LOD visualiser (requires Dev Mode)' },
+                { value: 'off', detail: 'Hide LOD visualiser' }
             ];
         }
         return [];

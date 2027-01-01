@@ -258,6 +258,7 @@ window.setDevMode = function (enabled, announce) {
     // Persist
     if (window.gameSettings) window.gameSettings.devMode = window.isDevMode;
     if (window.saveSettings) window.saveSettings();
+    if (window.updateGroundDebugVisuals) window.updateGroundDebugVisuals();
 
     // The F2 Intro Tuner stays available regardless of Dev Mode.
     if (window.setIntroTunerDevMode) window.setIntroTunerDevMode(window.isDevMode);

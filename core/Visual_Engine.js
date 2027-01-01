@@ -705,8 +705,9 @@ window.updateGroundDebugVisuals = function () {
     if (!gc || !gc.debug) return;
     const dbg = gc.debug;
     const s = window.gameSettings || {};
-    const showChunks = !!s.showChunks;
-    const showLODs = !!s.showLODs;
+    const devMode = !!window.isDevMode;
+    const showChunks = !!s.showChunks && devMode;
+    const showLODs = !!s.showLODs && devMode;
     dbg.chunkGroup.visible = showChunks;
     dbg.lodGroup.visible = showLODs;
     if (!showChunks && !showLODs) return;
