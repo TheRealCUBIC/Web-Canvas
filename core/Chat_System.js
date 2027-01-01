@@ -49,13 +49,12 @@
     }
 
     function clearMovementInput() {
+        // Release held gameplay keys while typing, but leave velocity intact so
+        // existing motion continues under normal physics instead of pausing.
         if (window.keysPressed) {
             Object.keys(window.keysPressed).forEach(function (key) {
                 window.keysPressed[key] = false;
             });
-        }
-        if (window.player && window.player.velocity && window.player.velocity.set) {
-            window.player.velocity.set(0, 0, 0);
         }
     }
 

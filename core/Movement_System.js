@@ -34,6 +34,9 @@ window.isSprintingToggled = false;
 window.isCrouchingToggled = false;
 window.isFlying = false;
 window.isNoClipActive = false;
+// True only when NoClip itself turned flight on; turning NoClip off then also
+// ends flight. If the player was already flying before NoClip, flight remains.
+let noClipAutoFlying = false;
 
 // Double-tap jump to toggle flight (keyboard Space, mobile Jump, gamepad A).
 const jumpDoubleTapWindow = 300;
@@ -129,13 +132,15 @@ function applyFriction(dt) {
 
 // --- Flight / NoClip Input & Movement ---
 
-function getFlightInput(gamepad) {
+function getFlightInput(gamepad, inputEnabled) {
     let x = 0;
     let z = 0;
-    if (window.keysPressed['KeyW'] || window.keysPressed['ArrowUp']) z -= 1;
-    if (window.keysPressed['KeyS'] || window.keysPressed['ArrowDown']) z += 1;
-    if (window.keysPressed['KeyA'] || window.keysPressed['ArrowLeft']) x -= 1;
-    if (window.keysPressed['KeyD'] || window.keysPressed['ArrowRight']) x += 1;
+    if (inputEnabled) {
+        if (window.keysPressed['KeyW'] || window.keysPressed['ArrowUp']) z -= 1;
+        if (window.keysPressed['KeyS'] || window.keysPressed['ArrowDown']) z += 1;
+        if (window.keysPressed['KeyA'] || window.keysPressed['ArrowLeft']) x -= 1;
+        if (window.keysPressed['KeyD'] || window.keysPressed['ArrowRight']) x += 1;
+    }
 
     if (gamepad) {
         const leftStickX = gamepad.axes[0] || 0;
@@ -151,8 +156,8 @@ function getFlightInput(gamepad) {
     wishDirection.applyEuler(new THREE.Euler(0, window.cameraYaw, 0, 'YXZ'));
 
     let verticalInput = 0;
-    if (window.keysPressed['Space']) verticalInput += 1;
-    if (window.keysPressed['ControlLeft'] || window.keysPressed['ControlRight']) {
+    if (inputEnabled && window.keysPressed['Space']) verticalInput += 1;
+    if (inputEnabled && (window.keysPressed['ControlLeft'] || window.keysPressed['ControlRight'])) {
         verticalInput -= 1;
     }
     if (gamepad) {
@@ -161,13 +166,14 @@ function getFlightInput(gamepad) {
     }
     verticalInput = Math.max(-1, Math.min(1, verticalInput));
 
-    const sprinting = !!(window.keysPressed['ShiftLeft'] || window.keysPressed['ShiftRight'] || window.isSprintingToggled);
+    const sprinting = !!(inputEnabled &&
+        (window.keysPressed['ShiftLeft'] || window.keysPressed['ShiftRight'] || window.isSprintingToggled));
     return { wishDirection, verticalInput, sprinting };
 }
 
-function updateFlyingMovement(dt, gamepad) {
+function updateFlyingMovement(dt, gamepad, inputEnabled) {
     const isNoClip = window.isNoClipActive;
-    const input = getFlightInput(gamepad);
+    const input = getFlightInput(gamepad, inputEnabled);
     const sprintMultiplier = input.sprinting ? window.FLIGHT_SPRINT_MULTIPLIER : 1;
     const moveSpeed = (isNoClip ? window.NOCLIP_SPEED : window.FLY_SPEED) * sprintMultiplier;
     const verticalSpeed = (isNoClip ? window.NOCLIP_SPEED : window.FLY_VERTICAL_SPEED) * sprintMultiplier;
@@ -205,8 +211,9 @@ function updateFlyingMovement(dt, gamepad) {
 
 // --- Walking / Jumping Movement ---
 
-function updateWalkingMovement(dt, gamepad) {
-    const isCrouching = window.keysPressed['ControlLeft'] || window.keysPressed['ControlRight'] || window.isCrouchingToggled;
+function updateWalkingMovement(dt, gamepad, inputEnabled) {
+    const isCrouching = !!(inputEnabled &&
+        (window.keysPressed['ControlLeft'] || window.keysPressed['ControlRight'] || window.isCrouchingToggled));
     let targetBaseHeight = isCrouching ? crouchCameraHeight : normalCameraHeight;
     window.currentBaseCameraHeight += (targetBaseHeight - window.currentBaseCameraHeight) * 0.15;
 
@@ -221,17 +228,19 @@ function updateWalkingMovement(dt, gamepad) {
     else window.player.velocity.y -= window.PM_GRAVITY * dt;
 
     const wishDirection = new THREE.Vector3();
-    if (window.keysPressed['KeyW'] || window.keysPressed['ArrowUp']) wishDirection.z -= 1;
-    if (window.keysPressed['KeyS'] || window.keysPressed['ArrowDown']) wishDirection.z += 1;
-    if (window.keysPressed['KeyA'] || window.keysPressed['ArrowLeft']) wishDirection.x -= 1;
-    if (window.keysPressed['KeyD'] || window.keysPressed['ArrowRight']) wishDirection.x += 1;
+    if (inputEnabled) {
+        if (window.keysPressed['KeyW'] || window.keysPressed['ArrowUp']) wishDirection.z -= 1;
+        if (window.keysPressed['KeyS'] || window.keysPressed['ArrowDown']) wishDirection.z += 1;
+        if (window.keysPressed['KeyA'] || window.keysPressed['ArrowLeft']) wishDirection.x -= 1;
+        if (window.keysPressed['KeyD'] || window.keysPressed['ArrowRight']) wishDirection.x += 1;
+    }
 
     if (wishDirection.lengthSq() > 0) wishDirection.normalize();
     wishDirection.applyEuler(new THREE.Euler(0, window.cameraYaw, 0, 'YXZ'));
 
     let wishSpeed = 20.0;
     if (isCrouching) wishSpeed = 8.0;
-    else if (window.keysPressed['ShiftLeft'] || window.keysPressed['ShiftRight'] || window.isSprintingToggled) wishSpeed = 50.0;
+    else if (inputEnabled && (window.keysPressed['ShiftLeft'] || window.keysPressed['ShiftRight'] || window.isSprintingToggled)) wishSpeed = 50.0;
 
     const accel = window.player.onGround ? window.PM_ACCEL : window.PM_AIR_ACCEL;
     accelerate(wishDirection, wishSpeed, accel, dt);
@@ -244,7 +253,7 @@ function updateWalkingMovement(dt, gamepad) {
     }
 
     const gamepadJump = !!(gamepad && gamepad.buttons[0] && gamepad.buttons[0].pressed);
-    if (window.player.onGround && (window.keysPressed['Space'] || gamepadJump)) {
+    if (inputEnabled && window.player.onGround && (window.keysPressed['Space'] || gamepadJump)) {
         window.player.velocity.y = window.PM_JUMP_STRENGTH;
         window.player.onGround = false;
     }
@@ -265,8 +274,6 @@ window.updatePlayer = function (deltaTime) {
     if (!window.isLandscape) return;
     // Intro/menu/pause owns the camera until the player enters the canvas.
     if (!window.isPlayerControlEnabled) return;
-    // Freeze movement/camera while the chat input is open.
-    if (window.isChatOpen) return;
     const dt = Math.max(0, deltaTime || 0);
 
     // NoClip only works in Dev Mode, and it is an extension of flying.
@@ -277,14 +284,18 @@ window.updatePlayer = function (deltaTime) {
         window.setFlying(true, { silent: true });
     }
 
-    const gamepad = getActiveGamepad();
-    updateGamepadLook(gamepad);
-    pollGamepadButtons(gamepad);
+    // Chat blocks gameplay input but not physics/world simulation (unlike pause).
+    const inputEnabled = !window.isChatOpen;
+    const gamepad = inputEnabled ? getActiveGamepad() : null;
+    if (inputEnabled) {
+        updateGamepadLook(gamepad);
+        pollGamepadButtons(gamepad);
+    }
 
     if (window.isFlying) {
-        updateFlyingMovement(dt, gamepad);
+        updateFlyingMovement(dt, gamepad, inputEnabled);
     } else {
-        updateWalkingMovement(dt, gamepad);
+        updateWalkingMovement(dt, gamepad, inputEnabled);
     }
 
     // Apply Rotation
@@ -296,7 +307,7 @@ window.updatePlayer = function (deltaTime) {
 // --- Movement Toggles ---
 
 window.handleJumpPress = function () {
-    if (!window.isLandscape || !window.isPlayerControlEnabled) return;
+    if (!window.isLandscape || !window.isPlayerControlEnabled || window.isChatOpen) return;
     if (window.isNoClipActive && !window.isDevMode) window.setNoClip(false, { silent: true });
     const now = performance.now();
     if (now - lastJumpPressTime <= jumpDoubleTapWindow) {
@@ -315,6 +326,8 @@ window.setFlying = function (active, options) {
 
     if (!active && window.isNoClipActive) {
         // Turning flight off also ends NoClip, since NoClip builds on flying.
+        // Mark flight off first so NoClip's auto-flight cleanup doesn't recurse.
+        window.isFlying = false;
         window.setNoClip(false, { silent: silent });
     }
 
@@ -350,8 +363,11 @@ window.setNoClip = function (active, options) {
     if (active && !window.isDevMode) active = false;
 
     if (active) {
-        if (!window.isFlying) window.setFlying(true, { silent: true });
         const wasActive = window.isNoClipActive;
+        if (!wasActive) {
+            noClipAutoFlying = !window.isFlying;
+            if (noClipAutoFlying) window.setFlying(true, { silent: true });
+        }
         window.isNoClipActive = true;
         if (window.player) {
             window.player.onGround = false;
@@ -362,7 +378,12 @@ window.setNoClip = function (active, options) {
         }
     } else {
         const wasActive = window.isNoClipActive;
+        const shouldDisableFlying = wasActive && noClipAutoFlying;
         window.isNoClipActive = false;
+        noClipAutoFlying = false;
+        if (shouldDisableFlying && window.isFlying) {
+            window.setFlying(false, { silent: true });
+        }
         if (wasActive && !silent && window.createAnnouncement) {
             window.createAnnouncement("NoClip Disabled", "assests/images/Blanck_Canvas/Global_Sprites/Dev_Mode_OFF.webp");
         }
