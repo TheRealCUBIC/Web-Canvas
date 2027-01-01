@@ -144,16 +144,15 @@ function getFlightInput(gamepad) {
         if (Math.abs(leftStickY) > gamepadDeadzone) z += leftStickY;
     }
 
-    // Flight movement: WASD moves horizontally relative to yaw; Space ascends, Ctrl/C
-    // descends, and Shift sprints. Looking up/down does not steer.
+    // Flight movement: WASD moves horizontally relative to yaw; Space ascends,
+    // Ctrl descends, and Shift sprints. Looking up/down does not steer.
     const wishDirection = new THREE.Vector3(x, 0, z);
     if (wishDirection.lengthSq() > 0) wishDirection.normalize();
     wishDirection.applyEuler(new THREE.Euler(0, window.cameraYaw, 0, 'YXZ'));
 
     let verticalInput = 0;
     if (window.keysPressed['Space']) verticalInput += 1;
-    if (window.keysPressed['ControlLeft'] || window.keysPressed['ControlRight'] ||
-        window.keysPressed['KeyC']) {
+    if (window.keysPressed['ControlLeft'] || window.keysPressed['ControlRight']) {
         verticalInput -= 1;
     }
     if (gamepad) {
@@ -330,7 +329,6 @@ window.setFlying = function (active, options) {
         if (window.keysPressed) {
             window.keysPressed['ControlLeft'] = false;
             window.keysPressed['ControlRight'] = false;
-            window.keysPressed['KeyC'] = false;
         }
         if (window.player) {
             window.player.onGround = false;
@@ -400,4 +398,26 @@ window.handleCameraInput = function (movementX, movementY) {
     window.cameraYaw -= movementX * window.gameSettings.mouseSensitivity;
     window.cameraPitch -= movementY * window.gameSettings.mouseSensitivity * (window.gameSettings.invertY ? -1 : 1);
     window.cameraPitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, window.cameraPitch));
+};
+
+// --- Camera Zoom ---
+
+const CAMERA_ZOOM_FACTOR = 3;
+let currentCameraZoom = 1;
+
+// Hold C to zoom while in control; release, pause, or chat smooths it back out.
+window.updateCameraZoom = function (deltaTime) {
+    if (!window.camera) return;
+    const dt = Math.max(0, deltaTime || 0);
+    const zooming = !!window.isPlayerControlEnabled &&
+        !window.isChatOpen &&
+        !!(window.keysPressed && window.keysPressed['KeyC']);
+    const targetZoom = zooming ? CAMERA_ZOOM_FACTOR : 1;
+    const blend = dt > 0 ? 1 - Math.exp(-(zooming ? 14 : 12) * dt) : 0;
+    currentCameraZoom += (targetZoom - currentCameraZoom) * blend;
+    if (Math.abs(targetZoom - currentCameraZoom) < 0.0005) currentCameraZoom = targetZoom;
+    if (Math.abs(window.camera.zoom - currentCameraZoom) > 0.00001) {
+        window.camera.zoom = currentCameraZoom;
+        window.camera.updateProjectionMatrix();
+    }
 };

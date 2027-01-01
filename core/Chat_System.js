@@ -1,7 +1,8 @@
 /* Chat_System.js
    Minecraft-style chat and slash-command console.
    T opens chat, the backquote (~) key opens it prefilled with "/", Enter sends,
-   Escape closes, and Up/Down browse sent history.
+   Escape closes, and Up/Down browse sent chat/command history (or move through
+   the command suggestion popup while it is open).
 */
 
 (function () {
@@ -26,6 +27,9 @@
     let messageHistory = [];
     let historyIndex = -1;
     let draftBeforeHistory = '';
+    // History recall sets this so recalled slash commands don't reopen the popup
+    // (and steal the arrow keys) until the player edits the input again.
+    let suppressCommandSuggestions = false;
 
     window.isChatOpen = false;
 
@@ -908,6 +912,7 @@
             if (historyIndex > 0) historyIndex--;
             chatInput.value = messageHistory[historyIndex];
             setCaretToEnd();
+            suppressCommandSuggestions = true;
             updateCommandSuggestions();
             return true;
         }
@@ -920,6 +925,7 @@
             chatInput.value = draftBeforeHistory;
         }
         setCaretToEnd();
+        suppressCommandSuggestions = true;
         updateCommandSuggestions();
         return true;
     }
@@ -1104,6 +1110,10 @@
         const value = chatInput.value;
         const isCommandInput = typeof value === 'string' && value.charAt(0) === '/';
         setCommandInputMode(isCommandInput);
+        if (suppressCommandSuggestions) {
+            clearCommandSuggestions();
+            return;
+        }
         const result = getCommandSuggestions(value);
         if (!result || !result.options.length) {
             clearCommandSuggestions();
@@ -1136,6 +1146,7 @@
         const value = chatInput.value;
         chatInput.value = value.slice(0, context.currentStart) + replacement + value.slice(context.currentEnd);
         setCaretToEnd();
+        suppressCommandSuggestions = false;
         updateCommandSuggestions();
         return true;
     }
@@ -1147,6 +1158,7 @@
     }
 
     function onChatInputChanged() {
+        suppressCommandSuggestions = false;
         updateCommandSuggestions();
     }
 
@@ -1166,6 +1178,7 @@
         chatInput.value = prefill || '';
         historyIndex = -1;
         draftBeforeHistory = '';
+        suppressCommandSuggestions = false;
 
         // Release pointer lock so typing is comfortable. Input_System ignores
         // this lock loss while chat is open instead of pausing the game.
@@ -1197,6 +1210,7 @@
         if (!chatOpen) {
             if (document.body) document.body.classList.remove('chat-open');
             if (chatContainer) chatContainer.classList.remove('is-open');
+            suppressCommandSuggestions = false;
             clearCommandSuggestions();
             setCommandInputMode(false);
             return;
@@ -1209,6 +1223,7 @@
             chatInput.value = '';
             chatInput.blur();
         }
+        suppressCommandSuggestions = false;
         clearCommandSuggestions();
         setCommandInputMode(false);
         historyIndex = -1;

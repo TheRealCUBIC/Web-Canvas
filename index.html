@@ -524,6 +524,7 @@
                 // 2. Movement & Physics Update (Movement_System.js)
                 // Completely disabled while the intro/menu/transition owns the camera.
                 if (window.isPlayerControlEnabled && window.updatePlayer) window.updatePlayer(deltaTime);
+                if (window.updateCameraZoom) window.updateCameraZoom(deltaTime);
                 // Keep the endless ground patch centered under the camera
                 if (window.updateInfiniteGround) window.updateInfiniteGround();
 
