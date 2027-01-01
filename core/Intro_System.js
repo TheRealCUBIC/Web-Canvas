@@ -41,16 +41,23 @@
 
     // Pre-intro opening: black screen -> 4 L corners form a plus -> hold -> vanish ->
     // gap -> reappear -> corners travel to the screen corners, opening a window over
-    // the game. The existing intro starts only after the window is fully open.
+    // the world. Normal mode starts the existing intro behind the opening so the
+    // window reveals the real white world/intro; skip mode keeps the title camera
+    // spinning behind it at its normal main-menu speed.
     const PRE_INTRO_TIMING = Object.freeze({
-        popIn: 0.34,
-        hold: 0.30,
-        popOut: 0.20,
-        gap: 0.30,
-        popIn2: 0.34,
-        open: 1.15
+        // The pop-in/out section runs 1.5x faster than the original timing.
+        popIn: 0.34 / 1.5,
+        hold: 0.30 / 1.5,
+        popOut: 0.20 / 1.5,
+        gap: 0.30 / 1.5,
+        popIn2: 0.34 / 1.5,
+        // Window opening runs 2x faster than the original timing.
+        open: 1.15 / 2
     });
     window.PRE_INTRO_TIMING = PRE_INTRO_TIMING;
+    // The curtain hole trails the moving brackets briefly so they are visibly
+    // separated from the window edge instead of moving as one connected piece.
+    const PRE_INTRO_WINDOW_LAG = 0.06;
 
     const preIntro = {
         phase: 'idle', // idle | pop1 | hold1 | out1 | gap | pop2 | open | done
@@ -58,7 +65,8 @@
         active: false,
         completed: false,
         forceIntro: false,
-        revealScene: false
+        revealScene: false,
+        orbitElapsed: 0
     };
     window.preIntroSequence = preIntro;
 
@@ -98,21 +106,9 @@
         return x * x * (3 - 2 * x);
     }
 
-    function easeInCubic(t) {
-        const x = clamp01(t);
-        return x * x * x;
-    }
-
     function easeInOutCubic(t) {
         const x = clamp01(t);
         return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
-    }
-
-    function easeOutBack(t, overshoot) {
-        const x = clamp01(t);
-        const c1 = overshoot === undefined ? 1.35 : overshoot;
-        const c3 = c1 + 1;
-        return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
     }
 
     function setBodyIntroMode(active) {
@@ -191,23 +187,26 @@
     }
 
     function prepareSceneBehindPreIntro() {
-        const skipLongIntro = isSkipLongIntroEnabled();
+        const skipLongIntro = !preIntro.forceIntro && isSkipLongIntroEnabled();
         preIntro.revealScene = skipLongIntro;
         if (skipLongIntro) {
-            // Shortened flow: show the final sky/title scene behind the opening and
-            // run the camera orbit/spin across the window-open phase so the scene is
-            // already spinning when it is revealed.
-            sequence.baseDuration = getBaseIntroDuration();
-            sequence.duration = sequence.baseDuration;
+            // Shortened flow: show the final sky/title scene behind the opening with
+            // the camera already at its title-orbit pose, spinning at the normal
+            // main-menu speed (the end of the intro orbit).
+            const duration = getBaseIntroDuration();
+            sequence.baseDuration = duration;
+            sequence.duration = duration;
             sequence.groundDelay = 0;
             sequence.groundStarted = true;
+            preIntro.orbitElapsed = duration;
             prepareTitleMenuVisualBackdrop();
-            applyOrbitPose(0);
+            applyOrbitPose(preIntro.orbitElapsed);
         } else {
             sequence.baseDuration = 0;
             sequence.duration = 0;
             sequence.groundDelay = 0;
             sequence.groundStarted = true;
+            preIntro.orbitElapsed = 0;
             preparePreIntroBlankVisualBackdrop();
             applyOrbitPose(0);
         }
@@ -275,25 +274,24 @@
         let scale = 0;
         let opacity = 0;
         let moveProgress = 0;
+        let windowProgress = 0;
 
-        if (phase === 'pop1' || phase === 'pop2') {
-            const dur = phase === 'pop1' ? PRE_INTRO_TIMING.popIn : PRE_INTRO_TIMING.popIn2;
-            const t = clamp01(preIntro.elapsed / Math.max(0.001, dur));
-            scale = Math.max(0, easeOutBack(t, 1.35));
-            opacity = t > 0 ? 1 : 0;
-        } else if (phase === 'hold1') {
+        if (phase === 'pop1' || phase === 'pop2' || phase === 'hold1') {
+            // Instant appearance/hold: no fade or scale animation.
             scale = 1;
             opacity = 1;
-        } else if (phase === 'out1') {
-            const t = clamp01(preIntro.elapsed / Math.max(0.001, PRE_INTRO_TIMING.popOut));
-            scale = Math.max(0, 1 - easeInCubic(t));
-            opacity = 1 - t;
-        } else if (phase === 'gap') {
+        } else if (phase === 'out1' || phase === 'gap') {
+            // Instant disappearance, then the gap.
             scale = 0;
             opacity = 0;
         } else if (phase === 'open') {
-            const t = clamp01(preIntro.elapsed / Math.max(0.001, PRE_INTRO_TIMING.open));
+            const duration = Math.max(0.001, PRE_INTRO_TIMING.open);
+            const t = clamp01(preIntro.elapsed / duration);
             moveProgress = t;
+            // The window edge lags the brackets slightly, then catches up before
+            // the opening ends so both finish together and the corners fully exit.
+            const lag = Math.min(PRE_INTRO_WINDOW_LAG, duration * 0.4);
+            windowProgress = clamp01((preIntro.elapsed - lag) / Math.max(0.001, duration - lag));
             scale = 1;
             opacity = 1;
         }
@@ -311,14 +309,16 @@
             el.style.opacity = String(opacity);
         }
 
-        // The hole follows the inner edges of the bracket bars so the white corners
-        // stay on the black curtains framing the window instead of blending into the
-        // white reveal. The brackets are point-symmetric around the centre.
+        // The hole follows the inner edges of the bracket bars at the slightly
+        // delayed window progress, so the brackets lead and the curtains trail.
+        const windowBoxes = windowProgress === moveProgress
+            ? boxes
+            : getPreIntroCornerBoxes(windowProgress, W, H, S);
         const bar = S * 0.2;
-        const holeLeft = Math.max(0, Math.min(W, boxes.br.left + bar));
-        const holeRight = Math.max(0, Math.min(W, boxes.bl.left + S - bar));
-        const holeTop = Math.max(0, Math.min(H, boxes.br.top + bar));
-        const holeBottom = Math.max(0, Math.min(H, boxes.tl.top + S - bar));
+        const holeLeft = Math.max(0, Math.min(W, windowBoxes.br.left + bar));
+        const holeRight = Math.max(0, Math.min(W, windowBoxes.bl.left + S - bar));
+        const holeTop = Math.max(0, Math.min(H, windowBoxes.br.top + bar));
+        const holeBottom = Math.max(0, Math.min(H, windowBoxes.tl.top + S - bar));
         const holeW = Math.max(0, holeRight - holeLeft);
         const holeH = Math.max(0, holeBottom - holeTop);
 
@@ -403,32 +403,34 @@
             !!(window.gameSettings && window.gameSettings.skipLongIntro === true);
         if (skipLongIntro) {
             enterTitleMenuDirectly();
-        } else {
+        } else if (sequence.phase === 'idle') {
             beginSequence();
         }
     }
 
     function finishPreIntroOpening() {
+        const revealScene = preIntro.revealScene;
+        const orbitElapsed = preIntro.orbitElapsed;
         preIntro.active = false;
         preIntro.phase = 'done';
         preIntro.completed = true;
         preIntro.elapsed = 0;
-        hidePreIntroOverlay();
-        const forceIntro = preIntro.forceIntro;
         preIntro.forceIntro = false;
-        continueAfterPreIntro(forceIntro);
+        hidePreIntroOverlay();
+        if (revealScene) {
+            // Hand the already-spinning title camera over to the menu at the same
+            // orbit time so there is no snap or speed change.
+            enterTitleMenuDirectly(orbitElapsed);
+        } else if (sequence.phase === 'idle') {
+            // Skipped during the pop phases before the underlying intro started.
+            beginSequence();
+        }
+        // Normal mode already started the intro behind the opening; it keeps running.
     }
 
     window.skipPreIntroOpening = function () {
         if (!preIntro.active) return false;
-        const forceIntro = preIntro.forceIntro;
-        preIntro.active = false;
-        preIntro.phase = 'done';
-        preIntro.completed = true;
-        preIntro.elapsed = 0;
-        preIntro.forceIntro = false;
-        hidePreIntroOverlay();
-        continueAfterPreIntro(forceIntro);
+        finishPreIntroOpening();
         return true;
     };
 
@@ -436,6 +438,12 @@
         if (!preIntro.active) return;
         const dt = Math.max(0, deltaTime || 0);
         preIntro.elapsed += dt;
+        if (preIntro.revealScene) {
+            // Keep the title camera orbiting at its normal main-menu speed for the
+            // whole opening instead of replaying the fast intro orbit.
+            preIntro.orbitElapsed += dt;
+            applyOrbitPose(preIntro.orbitElapsed);
+        }
         let guard = 0;
         while (preIntro.active && guard++ < 8) {
             const phase = preIntro.phase;
@@ -454,27 +462,32 @@
             else if (phase === 'hold1') preIntro.phase = 'out1';
             else if (phase === 'out1') preIntro.phase = 'gap';
             else if (phase === 'gap') preIntro.phase = 'pop2';
-            else if (phase === 'pop2') preIntro.phase = 'open';
-            else if (phase === 'open') {
+            else if (phase === 'pop2') {
+                preIntro.phase = 'open';
+                if (!preIntro.revealScene && sequence.phase === 'idle') {
+                    // Normal mode: start the real intro behind the opening so the
+                    // window reveals the white world already beginning its reveal.
+                    beginSequence({ fromPreIntro: true });
+                }
+            } else if (phase === 'open') {
                 finishPreIntroOpening();
                 return;
             }
         }
         if (!preIntro.active) return;
-        if (preIntro.revealScene && preIntro.phase === 'open') {
-            // Skipped long intro: orbit/spin the camera across the window-open phase
-            // so the revealed scene is already moving and lands on the title pose.
-            const openT = clamp01(preIntro.elapsed / Math.max(0.001, PRE_INTRO_TIMING.open));
-            applyOrbitPose(sequence.baseDuration * openT);
-        }
         renderPreIntroFrame();
     }
     window.updatePreIntroSequence = updatePreIntroSequence;
 
     // Jump straight to the title/main menu (full sky, title orbit pose, menu visible).
-    function enterTitleMenuDirectly() {
+    // Optional orbitElapsed preserves the pre-intro title orbit angle during handoff.
+    function enterTitleMenuDirectly(orbitElapsed) {
         if (window.exitGamePointerLock) window.exitGamePointerLock();
         const duration = getBaseIntroDuration();
+        const parsedOrbit = Number(orbitElapsed);
+        const elapsed = Number.isFinite(parsedOrbit) && parsedOrbit >= duration
+            ? parsedOrbit
+            : duration;
         resetPlayerAndCameraForIntro();
         setPlayerControlEnabled(false);
         setBodyIntroMode(true);
@@ -485,11 +498,11 @@
         sequence.groundDelay = 0;
         sequence.groundStarted = true;
         sequence.duration = duration;
-        sequence.elapsed = duration;
+        sequence.elapsed = elapsed;
         sequence.menuShown = true;
         sequence.enter = null;
         window.isIntroSequenceActive = true;
-        applyOrbitPose(duration);
+        applyOrbitPose(elapsed);
         prepareTitleMenuVisualBackdrop();
         if (window.showIntroMenu) window.showIntroMenu();
         if (window.updateMobileControlsVisibility) window.updateMobileControlsVisibility();
@@ -532,6 +545,7 @@
         preIntro.active = false;
         preIntro.elapsed = 0;
         preIntro.forceIntro = false;
+        preIntro.orbitElapsed = 0;
         sequence.phase = 'idle';
         sequence.elapsed = 0;
         sequence.duration = 0;
@@ -600,10 +614,11 @@
         if (!enabled && window.keysPressed) window.keysPressed = {};
     }
 
-    function beginSequence() {
+    function beginSequence(options) {
+        const fromPreIntro = !!(options && options.fromPreIntro);
         if (sequence.phase !== 'idle') return;
         if (!window.isLandscape) return;
-        if (preIntro.active) cancelPreIntroOverlay();
+        if (preIntro.active && !fromPreIntro) cancelPreIntroOverlay();
 
         sequence.phase = 'intro';
         sequence.elapsed = 0;

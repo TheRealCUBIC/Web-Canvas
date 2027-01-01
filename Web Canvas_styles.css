@@ -86,18 +86,12 @@ canvas {
     display: none;
     overflow: hidden;
     pointer-events: none;
-    /* The window reveals nothing but pure white before the intro starts. */
-    background: #fff;
+    /* Transparent so the opening reveals the real world/intro underneath. */
+    background: transparent;
 }
 
 #pre-intro.is-active {
     display: block;
-}
-
-/* With Skip Long Intro the window reveals the sky/title scene instead; the
-   camera orbit runs during the open phase so the scene is already spinning. */
-#pre-intro.pre-intro-reveal-scene {
-    background: transparent;
 }
 
 .pre-intro-curtain {
