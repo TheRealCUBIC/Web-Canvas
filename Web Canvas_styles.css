@@ -791,7 +791,7 @@ body.ui-hidden #orientation-message {
 
 #fps-container {
     position: absolute;
-    top: 10px;
+    top: 32px;
     left: 10px;
     display: flex;
     align-items: center;
@@ -820,7 +820,7 @@ body.ui-hidden #orientation-message {
 
 #dev-overlay {
     position: absolute;
-    top: 60px;
+    top: 84px;
     left: 10px;
     background-color: rgba(0, 0, 0, 0.45);
     -webkit-backdrop-filter: blur(10px);
@@ -1311,8 +1311,9 @@ body.ui-hidden .announcement-corner {
 
 /* --- Minecraft-style Chat / Console --- */
 :root {
-    --chat-font-size: clamp(20px, 1.85vw, 28px);
-    --chat-max-width: min(960px, 72vw, calc(100vw - 32px));
+    --chat-font-size: clamp(14px, 1.295vw, 19.6px);
+    --chat-max-width: min(672px, 50.4vw, calc(100vw - 32px));
+    --chat-idle-bottom-gap: 32px;
 }
 
 #chat-container {
@@ -1324,11 +1325,16 @@ body.ui-hidden .announcement-corner {
     display: flex;
     flex-direction: column;
     justify-content: flex-end;
-    gap: 6px;
+    gap: 4px;
     z-index: 850;
     color: #ffffff;
     font-family: 'Minecraft', monospace;
     pointer-events: none;
+}
+
+/* Lift the history above the ground-line when the input bar is closed. */
+#chat-container:not(.is-open) #chat-log {
+    margin-bottom: var(--chat-idle-bottom-gap);
 }
 
 /* The title/main menu hides the entire chat; pause keeps it behind the menu. */
@@ -1343,7 +1349,7 @@ body.title-menu-active #chat-container {
     gap: 2px;
     width: 100%;
     max-height: 50vh;
-    padding: 0 16px;
+    padding: 0 12px;
     box-sizing: border-box;
     overflow-y: auto;
     overflow-x: hidden;
@@ -1368,10 +1374,10 @@ body.title-menu-active #chat-container {
 .chat-message {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 7px;
     width: fit-content;
     max-width: var(--chat-max-width);
-    padding: 3px 12px;
+    padding: 2px 8px;
     box-sizing: border-box;
     background-color: rgba(0, 0, 0, 0.5);
     -webkit-backdrop-filter: blur(10px);
@@ -1432,7 +1438,7 @@ body.title-menu-active #chat-container {
 #chat-input {
     width: 100%;
     box-sizing: border-box;
-    padding: 8px 16px;
+    padding: 6px 11px;
     border: none;
     border-radius: 0;
     outline: none;

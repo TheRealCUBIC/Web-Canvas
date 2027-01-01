@@ -74,6 +74,24 @@
         if (chatLog) chatLog.scrollTop = chatLog.scrollHeight;
     }
 
+    // Older messages sit higher in the log and fade out like the loader log;
+    // the newest message at the bottom stays fully opaque.
+    function updateLogFade() {
+        if (!chatLog) return;
+        const rows = chatLog.children;
+        if (!rows.length) return;
+        const logRect = chatLog.getBoundingClientRect();
+        const newestRect = rows[rows.length - 1].getBoundingClientRect();
+        const rowHeight = newestRect.height || 30;
+        const fadeDistance = Math.max(rowHeight * 6, 100);
+        for (let i = 0; i < rows.length; i++) {
+            const rect = rows[i].getBoundingClientRect();
+            const distance = Math.max(0, logRect.bottom - rect.bottom);
+            const opacity = Math.max(0.08, 1 - (distance / fadeDistance) * 0.92);
+            rows[i].style.opacity = opacity.toFixed(3);
+        }
+    }
+
     function appendRow(row) {
         if (!chatLog) return;
         chatLog.appendChild(row);
@@ -81,6 +99,7 @@
             chatLog.removeChild(chatLog.firstElementChild);
         }
         scrollLogToBottom();
+        updateLogFade();
         touchActivity();
     }
 
@@ -549,6 +568,7 @@
             setTimeout(focusInput, 60);
         }
         scrollLogToBottom();
+        updateLogFade();
         return true;
     }
 
@@ -565,6 +585,7 @@
         historyIndex = -1;
         draftBeforeHistory = '';
         scheduleIdle();
+        updateLogFade();
 
         if (options.requestPointerLock !== false &&
             window.isPlayerControlEnabled &&
@@ -689,6 +710,8 @@
 
         chatInput.addEventListener('keydown', onChatInputKeyDown);
         chatInput.addEventListener('blur', onChatInputBlur);
+        chatLog.addEventListener('scroll', updateLogFade, { passive: true });
+        window.addEventListener('resize', updateLogFade);
         window.addEventListener('keydown', onGlobalChatKeyDown, true);
 
         // If gameplay control ends while chat is open (pause, title menu, UI hidden),
