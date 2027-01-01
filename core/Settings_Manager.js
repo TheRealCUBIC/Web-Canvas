@@ -62,9 +62,7 @@ window.gameSettings = {
     invertY: false,
     fov: 90,
     playIntroOnLoad: true,
-    skipLongIntro: false,
-    // Temporary tuner value: strength (0-1) of the chat history's top-end fade.
-    chatFade: 0.62
+    skipLongIntro: true
 };
 
 window.loadSettings = function () {
@@ -73,6 +71,7 @@ window.loadSettings = function () {
         const parsed = JSON.parse(savedSettings);
         const defaultIntroAnimation = Object.assign({}, window.gameSettings.introAnimation);
         Object.assign(window.gameSettings, parsed);
+        delete window.gameSettings.chatFade;
         // Keep all intro animation keys even if the saved settings came from an older version
         window.gameSettings.introAnimation = Object.assign(
             {},
@@ -144,6 +143,13 @@ window.loadSettings = function () {
             }
             localStorage.setItem('blankCanvasGridTransitionV2', '1');
             localStorage.setItem('blankCanvasSettings', JSON.stringify(gs));
+        }
+
+        // One-time upgrade: Skip Long Intro is now enabled by default.
+        if (!localStorage.getItem('blankCanvasSkipLongIntroV2')) {
+            window.gameSettings.skipLongIntro = true;
+            localStorage.setItem('blankCanvasSkipLongIntroV2', '1');
+            localStorage.setItem('blankCanvasSettings', JSON.stringify(window.gameSettings));
         }
 
         // Apply Physics Settings to Global Variables used by Movement_System

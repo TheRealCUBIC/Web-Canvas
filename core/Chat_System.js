@@ -19,15 +19,9 @@
     let chatLog = null;
     let chatInput = null;
     let idleTimer = null;
-    let fadePreview = false;
     let messageHistory = [];
     let historyIndex = -1;
     let draftBeforeHistory = '';
-
-    // Kept in sync with the temporary tuner slider; 0.62 reproduces the
-    // original 0.38 top opacity across 2 rows.
-    const DEFAULT_CHAT_FADE_STRENGTH = 0.62;
-    const BASE_FADE_SPAN_ROWS = 2;
 
     window.isChatOpen = false;
 
@@ -62,7 +56,7 @@
         if (idleTimer) clearTimeout(idleTimer);
         idleTimer = setTimeout(function () {
             idleTimer = null;
-            if (!chatOpen && !fadePreview) chatContainer.classList.add('is-idle');
+            if (!chatOpen) chatContainer.classList.add('is-idle');
         }, IDLE_DELAY_MS);
     }
 
@@ -80,61 +74,31 @@
         if (chatLog) chatLog.scrollTop = chatLog.scrollHeight;
     }
 
-    // The top end of a full, scrollable log fades out by the tuner-controlled
-    // strength; everything below the fade span stays fully opaque.
-    function getChatFadeStrength() {
-        const raw = window.gameSettings ? Number(window.gameSettings.chatFade) : NaN;
-        if (!Number.isFinite(raw)) return DEFAULT_CHAT_FADE_STRENGTH;
-        return Math.max(0, Math.min(1, raw));
-    }
+    // The top end of a full, scrollable log fades to transparent at the edge
+    // over roughly 3.2 rows; everything below the fade span stays fully opaque.
+    const TOP_FADE_MIN_OPACITY = 0;
+    const TOP_FADE_SPAN_ROWS = 3.226;
 
     function updateLogFade() {
         if (!chatLog) return;
         const rows = chatLog.children;
         if (!rows.length) return;
-        const strength = getChatFadeStrength();
         const overflowing = chatLog.scrollHeight > chatLog.clientHeight + 1;
-        if (!overflowing || strength <= 0.001) {
+        if (!overflowing) {
             for (let i = 0; i < rows.length; i++) rows[i].style.opacity = '';
             return;
         }
-        const minOpacity = 1 - strength;
-        const spanRows = (strength / DEFAULT_CHAT_FADE_STRENGTH) * BASE_FADE_SPAN_ROWS;
         const logTop = chatLog.getBoundingClientRect().top;
         const rowHeight = rows[0].getBoundingClientRect().height || 30;
-        const fadeSpan = Math.max(rowHeight * spanRows, 1);
+        const fadeSpan = Math.max(rowHeight * TOP_FADE_SPAN_ROWS, 1);
         for (let i = 0; i < rows.length; i++) {
             const rect = rows[i].getBoundingClientRect();
             const center = rect.top + rect.height / 2 - logTop;
             const t = Math.min(1, Math.max(0, center / fadeSpan));
-            const opacity = minOpacity + (1 - minOpacity) * t;
+            const opacity = TOP_FADE_MIN_OPACITY + (1 - TOP_FADE_MIN_OPACITY) * t;
             rows[i].style.opacity = opacity.toFixed(3);
         }
     }
-
-    // Live preview hook for the temporary tuner slider.
-    window.refreshChatFade = function () {
-        updateLogFade();
-    };
-
-    // While the tuner panel is open, keep the existing chat history visible so
-    // the slider can be previewed.
-    window.setChatFadePreview = function (active) {
-        fadePreview = !!active;
-        if (!chatContainer) return;
-        if (fadePreview) {
-            if (idleTimer) {
-                clearTimeout(idleTimer);
-                idleTimer = null;
-            }
-            if (chatLog && chatLog.children.length) {
-                chatContainer.classList.remove('is-idle');
-            }
-            updateLogFade();
-        } else if (!chatOpen) {
-            touchActivity();
-        }
-    };
 
     function appendRow(row) {
         if (!chatLog) return;

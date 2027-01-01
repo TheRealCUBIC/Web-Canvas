@@ -73,8 +73,6 @@
         fogDensity: 0.00005
     });
 
-    const DEFAULT_CHAT_FADE = 0.62;
-
     // --- Field definitions -------------------------------------------------
     const OPENING_FIELDS = [
         { key: 'popIn', label: 'Pop In (s)', min: 0.01, max: 2, step: 0.005, digits: 3 },
@@ -145,10 +143,6 @@
         { key: 'gridFadeStart', label: 'Fade Start', min: 0.005, max: 0.25, step: 0.005, digits: 3 },
         { key: 'gridFadeEnd', label: 'Fade End', min: 0.02, max: 0.8, step: 0.005, digits: 3 },
         { key: 'fogDensity', label: 'Fog Density', min: 0, max: 0.02, step: 0.00005, digits: 5 }
-    ];
-
-    const CHAT_FIELDS = [
-        { key: 'chatFade', label: 'End Fade Strength (0–1)', min: 0, max: 1, step: 0.01, digits: 2 }
     ];
 
     // --- State -------------------------------------------------------------
@@ -222,20 +216,6 @@
 
     function setGridValue(field, value) {
         window.gameSettings[field.key] = value;
-    }
-
-    function getChatFadeValue() {
-        const raw = Number(window.gameSettings.chatFade);
-        return Number.isFinite(raw) ? clamp(raw, 0, 1) : DEFAULT_CHAT_FADE;
-    }
-
-    function setChatFadeValue(value) {
-        window.gameSettings.chatFade = clamp(value, 0, 1);
-    }
-
-    function applyChatChange() {
-        if (window.refreshChatFade) window.refreshChatFade();
-        if (window.saveSettings) window.saveSettings();
     }
 
     // --- Live application --------------------------------------------------
@@ -531,8 +511,7 @@
                 duration: 'Duration updated',
                 skyTileSize: 'Sky square size rebuilt',
                 playIntroOnLoad: 'Intro-on-load preference updated (Replay applies it)',
-                skipLongIntro: 'Skip Long Intro updated (applies on next run)',
-                chatFade: 'Chat end fade updated'
+                skipLongIntro: 'Skip Long Intro updated (applies on next run)'
             };
             if (labels[key] && key) {
                 setStatus(labels[key]);
@@ -621,8 +600,7 @@
         window.gameSettings.introAnimation = Object.assign({}, DEFAULT_INTRO_ANIMATION);
         Object.assign(window.gameSettings, DEFAULT_GRID);
         window.gameSettings.playIntroOnLoad = true;
-        window.gameSettings.skipLongIntro = false;
-        window.gameSettings.chatFade = DEFAULT_CHAT_FADE;
+        window.gameSettings.skipLongIntro = true;
 
         // Restore grid-backed objects and visuals.
         if (window.updateTextureSize) window.updateTextureSize(window.gameSettings);
@@ -631,7 +609,6 @@
         if (window.updateSceneFog) window.updateSceneFog();
         applyIntroAnimationLive('reset');
         if (window.rebuildIntroSkyTiles) window.rebuildIntroSkyTiles();
-        if (window.refreshChatFade) window.refreshChatFade();
         if (window.saveSettings) window.saveSettings();
         syncAllRows();
         setStatus('Defaults restored — press Replay to restart the intro.');
@@ -642,7 +619,6 @@
         for (const field of GRID_FIELDS) grid[field.key] = window.gameSettings[field.key];
         grid.gridMatchedToTexture = window.gameSettings.gridMatchedToTexture !== false;
         grid.fogEnabled = !!window.gameSettings.fogEnabled;
-        const chatFadeStrength = getChatFadeValue();
         return {
             opening: Object.assign({}, getOpeningConfig() || {}),
             camera: Object.assign({}, window.INTRO_CAMERA),
@@ -653,12 +629,7 @@
             introAnimation: Object.assign({}, window.gameSettings.introAnimation),
             playIntroOnLoad: window.gameSettings.playIntroOnLoad !== false,
             skipLongIntro: window.gameSettings.skipLongIntro === true,
-            grid: grid,
-            chatFade: {
-                strength: Number(chatFadeStrength.toFixed(2)),
-                topOpacity: Number((1 - chatFadeStrength).toFixed(3)),
-                spanRows: Number(((chatFadeStrength / DEFAULT_CHAT_FADE) * 2).toFixed(3))
-            }
+            grid: grid
         };
     }
 
@@ -694,7 +665,6 @@
         const isOpen = !!open;
         panel.classList.toggle('is-hidden', !isOpen);
         panel.setAttribute('aria-hidden', String(!isOpen));
-        if (window.setChatFadePreview) window.setChatFadePreview(isOpen);
     }
 
     window.setIntroTunerOpen = setOpen;
@@ -803,18 +773,6 @@
             },
             apply: () => { }
         });
-
-        // Chat section (temporary end-fade preview while the panel is open)
-        const chatSection = createSection('Chat', true);
-        for (const spec of CHAT_FIELDS) {
-            createNumberRow(
-                chatSection,
-                spec,
-                () => getChatFadeValue(),
-                (value) => setChatFadeValue(value),
-                () => applyChatChange()
-            );
-        }
 
         // Opening animation section (L-corner preview, live while it is playing)
         const openingSection = createSection('Opening', true);
