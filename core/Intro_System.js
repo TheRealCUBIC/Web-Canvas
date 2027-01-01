@@ -39,8 +39,57 @@
     window.isIntroSequenceActive = false;
     window.isPlayerControlEnabled = false;
 
+    // Pre-intro opening: black screen -> 4 L corners form a plus -> hold -> vanish ->
+    // gap -> reappear -> corners travel to the screen corners, opening a window over
+    // the game. The existing intro starts only after the window is fully open.
+    const PRE_INTRO_TIMING = Object.freeze({
+        popIn: 0.34,
+        hold: 0.30,
+        popOut: 0.20,
+        gap: 0.30,
+        popIn2: 0.34,
+        open: 1.15
+    });
+    window.PRE_INTRO_TIMING = PRE_INTRO_TIMING;
+
+    const preIntro = {
+        phase: 'idle', // idle | pop1 | hold1 | out1 | gap | pop2 | open | done
+        elapsed: 0,
+        active: false,
+        completed: false,
+        forceIntro: false
+    };
+    window.preIntroSequence = preIntro;
+
+    let preIntroElements = null;
+    function getPreIntroElements() {
+        if (preIntroElements) return preIntroElements;
+        const root = document.getElementById('pre-intro');
+        if (!root) return null;
+        preIntroElements = {
+            root: root,
+            curtains: {
+                top: root.querySelector('[data-curtain="top"]'),
+                bottom: root.querySelector('[data-curtain="bottom"]'),
+                left: root.querySelector('[data-curtain="left"]'),
+                right: root.querySelector('[data-curtain="right"]')
+            },
+            corners: {
+                tl: root.querySelector('[data-corner="tl"]'),
+                tr: root.querySelector('[data-corner="tr"]'),
+                bl: root.querySelector('[data-corner="bl"]'),
+                br: root.querySelector('[data-corner="br"]')
+            }
+        };
+        return preIntroElements;
+    }
+
     function clamp01(v) {
         return Math.max(0, Math.min(1, v));
+    }
+
+    function lerp(a, b, t) {
+        return a + (b - a) * t;
     }
 
     function smoothstep01(t) {
@@ -48,9 +97,21 @@
         return x * x * (3 - 2 * x);
     }
 
+    function easeInCubic(t) {
+        const x = clamp01(t);
+        return x * x * x;
+    }
+
     function easeInOutCubic(t) {
         const x = clamp01(t);
         return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+    }
+
+    function easeOutBack(t, overshoot) {
+        const x = clamp01(t);
+        const c1 = overshoot === undefined ? 1.35 : overshoot;
+        const c3 = c1 + 1;
+        return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
     }
 
     function setBodyIntroMode(active) {
@@ -81,6 +142,383 @@
         if (window.isFlying) window.isFlying = false;
         if (window.isNoClipActive) window.isNoClipActive = false;
     }
+
+    // --- Visual backdrops used while the pre-intro curtain is closed/open ---------
+
+    function getBaseIntroDuration() {
+        const cfg = window.gameSettings && window.gameSettings.introAnimation;
+        const raw = cfg ? Number(cfg.duration) : 5;
+        return Math.max(1, isFinite(raw) ? raw : 5);
+    }
+
+    function resetGroundIntroUniforms() {
+        const u = window.ground && window.ground.material && window.ground.material.userData.gridUniforms;
+        if (!u) return;
+        if (u.uIntroT) u.uIntroT.value = 0;
+        if (u.uIntroEndRadius) u.uIntroEndRadius.value = 0;
+        if (u.uIntro2DMix) u.uIntro2DMix.value = 0;
+        if (u.uTransition) {
+            const gt = window.gameSettings ? Number(window.gameSettings.gridTransition) : 0;
+            u.uTransition.value = isFinite(gt) ? gt : 0;
+        }
+    }
+
+    // Blank white top-down canvas shown behind the opening when the long intro will play.
+    function preparePreIntroBlankVisualBackdrop() {
+        if (window.__introState) {
+            window.__introState.active = false;
+            window.__introState.elapsed = 0;
+        }
+        window.isIntroAnimationPlaying = false;
+        resetGroundIntroUniforms();
+        if (window.scene && window.scene.background && window.scene.background.isColor) {
+            window.scene.background.setHex(0xffffff);
+        }
+        if (window.setSkyBackgroundMode) window.setSkyBackgroundMode('off');
+    }
+
+    // Full sky/title backdrop shown behind the opening when the long intro is skipped.
+    function prepareTitleMenuVisualBackdrop() {
+        if (window.__introState) window.__introState.active = false;
+        window.isIntroAnimationPlaying = false;
+        resetGroundIntroUniforms();
+        if (window.setSkyBackgroundMode) window.setSkyBackgroundMode('full');
+    }
+
+    function prepareSceneBehindPreIntro() {
+        const skipLongIntro = !!(window.gameSettings && window.gameSettings.skipLongIntro === true);
+        if (skipLongIntro) {
+            sequence.baseDuration = getBaseIntroDuration();
+            sequence.duration = sequence.baseDuration;
+            sequence.groundDelay = 0;
+            sequence.groundStarted = true;
+            applyOrbitPose(sequence.baseDuration);
+            prepareTitleMenuVisualBackdrop();
+        } else {
+            sequence.baseDuration = 0;
+            sequence.duration = 0;
+            sequence.groundDelay = 0;
+            sequence.groundStarted = true;
+            preparePreIntroBlankVisualBackdrop();
+            applyOrbitPose(0);
+        }
+    }
+
+    // --- Pre-intro opening animation ---------------------------------------------
+
+    function getPreIntroCornerBoxes(progress, W, H, S) {
+        const cx = W / 2;
+        const cy = H / 2;
+        const p = clamp01(progress);
+        // Each corner box occupies its own screen quadrant with its bracket vertex
+        // anchored at the exact center, so the four brackets unite into a plus.
+        const starts = {
+            tl: { left: cx - S, top: cy - S },
+            tr: { left: cx, top: cy - S },
+            bl: { left: cx - S, top: cy },
+            br: { left: cx, top: cy }
+        };
+        // Each L corner travels past its own screen corner so it ends fully off-screen.
+        const ends = {
+            tl: { left: -S, top: -S },
+            tr: { left: W, top: -S },
+            bl: { left: -S, top: H },
+            br: { left: W, top: H }
+        };
+        const boxes = {};
+        for (const key of ['tl', 'tr', 'bl', 'br']) {
+            boxes[key] = {
+                left: lerp(starts[key].left, ends[key].left, p),
+                top: lerp(starts[key].top, ends[key].top, p)
+            };
+        }
+        return boxes;
+    }
+
+    function setPreIntroRect(el, x, y, w, h) {
+        if (!el) return;
+        el.style.left = `${x}px`;
+        el.style.top = `${y}px`;
+        el.style.width = `${Math.max(0, w)}px`;
+        el.style.height = `${Math.max(0, h)}px`;
+    }
+
+    function renderPreIntroFrame() {
+        const els = getPreIntroElements();
+        if (!els) return;
+        const W = Math.max(1, window.innerWidth || 1);
+        const H = Math.max(1, window.innerHeight || 1);
+        const S = Math.max(46, Math.min(140, Math.min(W, H) * 0.135));
+        const phase = preIntro.phase;
+        let scale = 0;
+        let opacity = 0;
+        let moveProgress = 0;
+
+        if (phase === 'pop1' || phase === 'pop2') {
+            const dur = phase === 'pop1' ? PRE_INTRO_TIMING.popIn : PRE_INTRO_TIMING.popIn2;
+            const t = clamp01(preIntro.elapsed / Math.max(0.001, dur));
+            scale = Math.max(0, easeOutBack(t, 1.35));
+            opacity = t > 0 ? 1 : 0;
+        } else if (phase === 'hold1') {
+            scale = 1;
+            opacity = 1;
+        } else if (phase === 'out1') {
+            const t = clamp01(preIntro.elapsed / Math.max(0.001, PRE_INTRO_TIMING.popOut));
+            scale = Math.max(0, 1 - easeInCubic(t));
+            opacity = 1 - t;
+        } else if (phase === 'gap') {
+            scale = 0;
+            opacity = 0;
+        } else if (phase === 'open') {
+            const t = clamp01(preIntro.elapsed / Math.max(0.001, PRE_INTRO_TIMING.open));
+            moveProgress = easeInOutCubic(t);
+            scale = 1;
+            opacity = 1;
+        }
+
+        const boxes = getPreIntroCornerBoxes(moveProgress, W, H, S);
+        for (const key of ['tl', 'tr', 'bl', 'br']) {
+            const el = els.corners[key];
+            if (!el) continue;
+            const box = boxes[key];
+            el.style.width = `${S}px`;
+            el.style.height = `${S}px`;
+            el.style.left = `${box.left}px`;
+            el.style.top = `${box.top}px`;
+            el.style.transform = `scale(${scale})`;
+            el.style.opacity = String(opacity);
+        }
+
+        // The hole is the rectangle between the four bracket vertices (the inner
+        // corners of each L); it grows from the center to cover the whole viewport.
+        const holeLeft = Math.max(0, Math.min(W, boxes.tl.left + S));
+        const holeRight = Math.max(0, Math.min(W, boxes.tr.left));
+        const holeTop = Math.max(0, Math.min(H, boxes.tl.top + S));
+        const holeBottom = Math.max(0, Math.min(H, boxes.bl.top));
+        const holeW = Math.max(0, holeRight - holeLeft);
+        const holeH = Math.max(0, holeBottom - holeTop);
+
+        setPreIntroRect(els.curtains.top, 0, 0, W, holeTop);
+        setPreIntroRect(els.curtains.bottom, 0, holeBottom, W, H - holeBottom);
+        setPreIntroRect(els.curtains.left, 0, holeTop, holeLeft, holeH);
+        setPreIntroRect(els.curtains.right, holeRight, holeTop, W - holeRight, holeH);
+    }
+
+    function hidePreIntroOverlay() {
+        const els = getPreIntroElements();
+        if (!els) return;
+        els.root.classList.remove('is-active');
+        els.root.setAttribute('aria-hidden', 'true');
+    }
+
+    function cancelPreIntroOverlay() {
+        preIntro.active = false;
+        preIntro.completed = true;
+        preIntro.elapsed = 0;
+        preIntro.forceIntro = false;
+        if (preIntro.phase !== 'idle') preIntro.phase = 'done';
+        hidePreIntroOverlay();
+    }
+
+    function startPreIntroSequence(options) {
+        options = options || {};
+        preIntro.forceIntro = !!options.forceIntro;
+
+        // Reset any current intro/menu/entering state before the opening starts.
+        sequence.phase = 'idle';
+        sequence.elapsed = 0;
+        sequence.duration = 0;
+        sequence.baseDuration = 0;
+        sequence.groundDelay = 0;
+        sequence.groundStarted = true;
+        sequence.menuShown = false;
+        sequence.enter = null;
+        window.isIntroSequenceActive = false;
+        setPlayerControlEnabled(false);
+        setBodyIntroMode(true);
+        setBodyTitleMenuMode(true);
+        if (window.setIntroMenuMode) window.setIntroMenuMode(false);
+        if (window.hideIntroMenu) window.hideIntroMenu();
+        if (window.updateMobileControlsVisibility) window.updateMobileControlsVisibility();
+        if (window.exitGamePointerLock) window.exitGamePointerLock();
+        resetPlayerAndCameraForIntro();
+        prepareSceneBehindPreIntro();
+
+        preIntro.phase = 'pop1';
+        preIntro.elapsed = 0;
+        preIntro.active = true;
+        preIntro.completed = false;
+
+        const els = getPreIntroElements();
+        if (els) {
+            els.root.classList.add('is-active');
+            els.root.setAttribute('aria-hidden', 'false');
+        }
+        renderPreIntroFrame();
+        if (window.hideBootLoader) window.hideBootLoader();
+        if (window.updateCursorVisibility) window.updateCursorVisibility();
+    }
+
+    window.startPreIntroSequence = function (options) {
+        if (!window.isLandscape) return false;
+        startPreIntroSequence(options);
+        return true;
+    };
+
+    window.jumpToPreIntroOpening = function () {
+        if (!window.isGameBooted) return false;
+        if (!window.isLandscape) return false;
+        startPreIntroSequence();
+        return true;
+    };
+
+    function continueAfterPreIntro(forceIntro) {
+        if (!window.isLandscape) return;
+        const skipLongIntro = !forceIntro &&
+            !!(window.gameSettings && window.gameSettings.skipLongIntro === true);
+        if (skipLongIntro) {
+            enterTitleMenuDirectly();
+        } else {
+            beginSequence();
+        }
+    }
+
+    function finishPreIntroOpening() {
+        preIntro.active = false;
+        preIntro.phase = 'done';
+        preIntro.completed = true;
+        preIntro.elapsed = 0;
+        hidePreIntroOverlay();
+        const forceIntro = preIntro.forceIntro;
+        preIntro.forceIntro = false;
+        continueAfterPreIntro(forceIntro);
+    }
+
+    window.skipPreIntroOpening = function () {
+        if (!preIntro.active) return false;
+        const forceIntro = preIntro.forceIntro;
+        preIntro.active = false;
+        preIntro.phase = 'done';
+        preIntro.completed = true;
+        preIntro.elapsed = 0;
+        preIntro.forceIntro = false;
+        hidePreIntroOverlay();
+        continueAfterPreIntro(forceIntro);
+        return true;
+    };
+
+    function updatePreIntroSequence(deltaTime) {
+        if (!preIntro.active) return;
+        const dt = Math.max(0, deltaTime || 0);
+        preIntro.elapsed += dt;
+        let guard = 0;
+        while (preIntro.active && guard++ < 8) {
+            const phase = preIntro.phase;
+            let duration = 0;
+            if (phase === 'pop1') duration = PRE_INTRO_TIMING.popIn;
+            else if (phase === 'hold1') duration = PRE_INTRO_TIMING.hold;
+            else if (phase === 'out1') duration = PRE_INTRO_TIMING.popOut;
+            else if (phase === 'gap') duration = PRE_INTRO_TIMING.gap;
+            else if (phase === 'pop2') duration = PRE_INTRO_TIMING.popIn2;
+            else if (phase === 'open') duration = PRE_INTRO_TIMING.open;
+            else return;
+
+            if (preIntro.elapsed < duration) break;
+            preIntro.elapsed -= duration;
+            if (phase === 'pop1') preIntro.phase = 'hold1';
+            else if (phase === 'hold1') preIntro.phase = 'out1';
+            else if (phase === 'out1') preIntro.phase = 'gap';
+            else if (phase === 'gap') preIntro.phase = 'pop2';
+            else if (phase === 'pop2') preIntro.phase = 'open';
+            else if (phase === 'open') {
+                finishPreIntroOpening();
+                return;
+            }
+        }
+        if (preIntro.active) renderPreIntroFrame();
+    }
+    window.updatePreIntroSequence = updatePreIntroSequence;
+
+    // Jump straight to the title/main menu (full sky, title orbit pose, menu visible).
+    function enterTitleMenuDirectly() {
+        if (window.exitGamePointerLock) window.exitGamePointerLock();
+        const duration = getBaseIntroDuration();
+        resetPlayerAndCameraForIntro();
+        setPlayerControlEnabled(false);
+        setBodyIntroMode(true);
+        setBodyTitleMenuMode(true);
+        if (window.setIntroMenuMode) window.setIntroMenuMode(false);
+        sequence.phase = 'menu';
+        sequence.baseDuration = duration;
+        sequence.groundDelay = 0;
+        sequence.groundStarted = true;
+        sequence.duration = duration;
+        sequence.elapsed = duration;
+        sequence.menuShown = true;
+        sequence.enter = null;
+        window.isIntroSequenceActive = true;
+        applyOrbitPose(duration);
+        prepareTitleMenuVisualBackdrop();
+        if (window.showIntroMenu) window.showIntroMenu();
+        if (window.updateMobileControlsVisibility) window.updateMobileControlsVisibility();
+        if (window.updateCursorVisibility) window.updateCursorVisibility();
+    }
+
+    function startExistingIntroNow() {
+        if (!window.isLandscape) return false;
+        cancelPreIntroOverlay();
+        sequence.phase = 'idle';
+        sequence.elapsed = 0;
+        sequence.menuShown = false;
+        sequence.enter = null;
+        window.isIntroSequenceActive = false;
+        if (window.hideIntroMenu) window.hideIntroMenu();
+        beginSequence();
+        return true;
+    }
+
+    window.jumpToIntroSequence = function () {
+        if (!window.isGameBooted) return false;
+        return startExistingIntroNow();
+    };
+
+    window.skipIntroToMainMenu = function () {
+        if (!window.isGameBooted) return false;
+        cancelPreIntroOverlay();
+        enterTitleMenuDirectly();
+        return true;
+    };
+
+    window.jumpToMainMenu = function () {
+        return window.skipIntroToMainMenu();
+    };
+
+    window.resetIntroForBoot = function () {
+        cancelPreIntroOverlay();
+        preIntro.phase = 'idle';
+        preIntro.completed = false;
+        preIntro.active = false;
+        preIntro.elapsed = 0;
+        preIntro.forceIntro = false;
+        sequence.phase = 'idle';
+        sequence.elapsed = 0;
+        sequence.duration = 0;
+        sequence.baseDuration = 0;
+        sequence.groundDelay = 0;
+        sequence.groundStarted = true;
+        sequence.menuShown = false;
+        sequence.enter = null;
+        window.isIntroSequenceActive = false;
+        setPlayerControlEnabled(false);
+        setBodyIntroMode(true);
+        setBodyTitleMenuMode(true);
+        if (window.setIntroMenuMode) window.setIntroMenuMode(false);
+        if (window.hideIntroMenu) window.hideIntroMenu();
+        resetPlayerAndCameraForIntro();
+        preparePreIntroBlankVisualBackdrop();
+        if (window.updateMobileControlsVisibility) window.updateMobileControlsVisibility();
+        if (window.updateCursorVisibility) window.updateCursorVisibility();
+    };
 
     // Orbit pose for a given elapsed time. Radius/height/pan ease over the travel duration.
     // Spin speed starts at startSpinPeriod and eases (with the same smoothstep as travel)
@@ -133,6 +571,7 @@
     function beginSequence() {
         if (sequence.phase !== 'idle') return;
         if (!window.isLandscape) return;
+        if (preIntro.active) cancelPreIntroOverlay();
 
         sequence.phase = 'intro';
         sequence.elapsed = 0;
@@ -186,22 +625,27 @@
 
     window.startIntroSequence = beginSequence;
 
-    // Replays the whole intro from the start (used by the temporary Intro Tuner).
+    // Replays the existing intro from the start (used by the temporary Intro Tuner).
     window.restartIntroSequence = function () {
         if (!window.isLandscape) return;
         if (!window.isGameBooted && sequence.phase === 'idle') return;
-        sequence.phase = 'idle';
-        sequence.elapsed = 0;
-        sequence.enter = null;
-        window.isIntroSequenceActive = false;
-        beginSequence();
+        startExistingIntroNow();
     };
 
     // Called once preload tasks have finished and whenever orientation becomes landscape.
     window.tryStartIntroSequence = function () {
         if (!window.isGameBooted) return;
         if (!window.isLandscape) return;
+        if (preIntro.active) return;
+        if (preIntro.completed && sequence.phase === 'idle') {
+            continueAfterPreIntro(preIntro.forceIntro);
+            return;
+        }
         if (sequence.phase !== 'idle') return;
+        if (preIntro.phase === 'idle') {
+            startPreIntroSequence();
+            return;
+        }
         beginSequence();
     };
 

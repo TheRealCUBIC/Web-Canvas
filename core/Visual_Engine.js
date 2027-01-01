@@ -8,18 +8,23 @@
 // the game forever; the intro still starts with whatever fallback state is available.
 window.BootPreloader = window.BootPreloader || (function () {
     const tasks = [];
+    const listeners = new Set();
     let started = false;
     const preloader = {
         add(name, taskFactory) {
             const entry = { name: name, status: 'pending' };
+            tasks.push(entry);
+            notify();
             entry.promise = Promise.resolve()
                 .then(() => taskFactory())
                 .then((result) => {
                     entry.status = 'done';
+                    notify();
                     return result;
                 })
                 .catch((error) => {
                     entry.status = 'failed';
+                    notify();
                     const err = error instanceof Error ? error : new Error(String(error));
                     if (window.reportError) {
                         window.reportError(`Preload failed (${name}): ${err.message}`, '', 0, 0, err);
@@ -28,18 +33,31 @@ window.BootPreloader = window.BootPreloader || (function () {
                     }
                     return null;
                 });
-            tasks.push(entry);
             if (started) entry.promise.catch(() => {});
             return entry.promise;
         },
         whenReady() {
             started = true;
+            notify();
             return Promise.all(tasks.map((task) => task.promise));
         },
         getTasks() {
             return tasks.map((task) => ({ name: task.name, status: task.status }));
+        },
+        subscribe(listener) {
+            if (typeof listener !== 'function') return function () { };
+            listeners.add(listener);
+            try { listener(preloader.getTasks()); } catch (e) { }
+            return function () { listeners.delete(listener); };
         }
     };
+    function notify() {
+        if (!listeners.size) return;
+        const snapshot = preloader.getTasks();
+        listeners.forEach((listener) => {
+            try { listener(snapshot); } catch (e) { }
+        });
+    }
     return preloader;
 })();
 

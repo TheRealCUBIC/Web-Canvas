@@ -9,7 +9,7 @@ body {
     margin: 0;
     overflow: hidden;
     font-family: 'Inter', sans-serif;
-    background-color: #f0f0f0;
+    background-color: #000;
     touch-action: none;
 }
 
@@ -18,6 +18,209 @@ canvas {
     cursor: grab;
     width: 100vw;
     height: 100vh;
+}
+
+/* --- Boot Loader --- */
+#boot-loader {
+    position: fixed;
+    inset: 0;
+    z-index: 3000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #000;
+    color: #e8f1ff;
+    transition: opacity 0.35s ease, visibility 0.35s ease;
+}
+
+#boot-loader.is-hidden {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.boot-loader-inner {
+    width: min(420px, 80vw);
+    text-align: center;
+}
+
+.boot-loader-title {
+    margin-bottom: 18px;
+    color: #f5f9ff;
+    font-family: 'Minecraft', cursive;
+    font-size: 28px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+
+.boot-loader-bar {
+    height: 8px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(140, 180, 225, 0.5);
+    border-radius: 0;
+}
+
+#boot-loader-progress-fill {
+    width: 0%;
+    height: 100%;
+    background: rgb(0, 140, 255);
+    transition: width 0.18s ease;
+}
+
+#boot-loader-detail {
+    margin-top: 10px;
+    color: #9fb8d6;
+    font-family: 'Inter', sans-serif;
+    font-size: 12px;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* --- Pre-intro L-corner opening --- */
+#pre-intro {
+    position: fixed;
+    inset: 0;
+    z-index: 3100;
+    display: none;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+#pre-intro.is-active {
+    display: block;
+}
+
+.pre-intro-curtain {
+    position: absolute;
+    background: #000;
+}
+
+.pre-intro-corner {
+    position: absolute;
+    will-change: left, top, transform, opacity;
+}
+
+.pre-intro-corner span {
+    position: absolute;
+    inset: 0;
+    display: block;
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
+}
+
+.pre-intro-corner.tl { transform-origin: right bottom; }
+.pre-intro-corner.tr { transform-origin: left bottom; }
+.pre-intro-corner.bl { transform-origin: right top; }
+.pre-intro-corner.br { transform-origin: left top; }
+
+.pre-intro-corner.tl span {
+    background-image: url('assests/images/header/L_corner_of_the_selected.webp');
+    transform: rotate(180deg);
+}
+
+.pre-intro-corner.tr span {
+    background-image: url('assests/images/header/R_corner_of_the_selected.webp');
+    transform: rotate(180deg);
+}
+
+.pre-intro-corner.bl span {
+    background-image: url('assests/images/header/R_corner_of_the_selected.webp');
+}
+
+.pre-intro-corner.br span {
+    background-image: url('assests/images/header/L_corner_of_the_selected.webp');
+}
+
+/* --- Fatal Error Screen --- */
+#fatal-error-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 6000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.25s ease, visibility 0.25s ease;
+}
+
+#fatal-error-screen.is-visible {
+    opacity: 1;
+    visibility: visible;
+}
+
+#fatal-error-backdrop {
+    position: absolute;
+    inset: 0;
+    background-color: #000;
+    background-image: url('assests/images/Blanck_Canvas/Global_Sprites/Error.webp');
+    background-position: center center;
+    background-repeat: no-repeat;
+    background-size: auto 100vh;
+}
+
+#fatal-error-card {
+    position: relative;
+    z-index: 1;
+    max-width: 82vw;
+}
+
+#fatal-error-screen #warning-text {
+    position: relative;
+    top: auto;
+    left: auto;
+    transform: none;
+    opacity: 1;
+    z-index: 1;
+    max-width: 82vw;
+    padding: 18px 28px;
+    box-sizing: border-box;
+    background: rgba(120, 0, 0, 0.85);
+    color: #fff;
+    font-size: 2.1em;
+    line-height: 1.25;
+    text-align: center;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+}
+
+#fatal-error-card .fatal-corner {
+    position: absolute;
+    z-index: 2;
+    width: 34px;
+    height: 34px;
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
+    pointer-events: none;
+}
+
+#fatal-error-card .fatal-corner.top-left {
+    top: -12px;
+    left: -12px;
+    background-image: url('assests/images/header/L_corner_of_the_selected.webp');
+}
+
+#fatal-error-card .fatal-corner.top-right {
+    top: -12px;
+    right: -12px;
+    background-image: url('assests/images/header/R_corner_of_the_selected.webp');
+}
+
+#fatal-error-card .fatal-corner.bottom-left {
+    bottom: -12px;
+    left: -12px;
+    background-image: url('assests/images/header/R_corner_of_the_selected.webp');
+    transform: rotate(180deg);
+}
+
+#fatal-error-card .fatal-corner.bottom-right {
+    bottom: -12px;
+    right: -12px;
+    background-image: url('assests/images/header/L_corner_of_the_selected.webp');
+    transform: rotate(180deg);
 }
 
 /* --- Intro / Main Menu --- */
@@ -245,7 +448,7 @@ body.ui-hidden #orientation-message {
 /* The layout above scales uniformly from the 1920x1080 reference design, so no
    breakpoint overrides are needed for smaller landscape viewports. */
 
-/* --- Temporary Intro Tuner (hidden until F2 is pressed in Dev Mode) ---
+/* --- Temporary Intro Tuner (hidden until F2 is pressed) ---
    Follows the game's UI language: sharp corners, square controls, blue accents. */
 #intro-tuner {
     font-family: 'Inter', sans-serif;
@@ -254,7 +457,8 @@ body.ui-hidden #orientation-message {
     position: fixed;
     top: 10px;
     right: 10px;
-    z-index: 2100;
+    /* Above loader, opening, intro, menu, fatal error and the portrait lock. */
+    z-index: 10001;
     width: min(390px, calc(100vw - 20px));
     max-height: calc(100vh - 20px);
     display: flex;
@@ -330,6 +534,49 @@ body.ui-hidden #orientation-message {
 }
 
 #intro-tuner .intro-tuner-actions button:active {
+    background: rgba(0, 140, 255, 0.4);
+}
+
+#intro-tuner .intro-tuner-sequence {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 8px 10px 10px;
+}
+
+#intro-tuner .intro-tuner-sequence-label {
+    color: #8fa8c4;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+#intro-tuner .intro-tuner-sequence-buttons {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+}
+
+#intro-tuner .intro-tuner-sequence-buttons button {
+    padding: 4px 6px;
+    background: rgba(0, 0, 0, 0.65);
+    color: #eaf3ff;
+    border: 1px solid rgba(160, 200, 245, 0.35);
+    border-radius: 0;
+    font-family: 'Minecraft', cursive;
+    font-size: 10px;
+    line-height: 1.5;
+    letter-spacing: 0.03em;
+    cursor: pointer;
+}
+
+#intro-tuner .intro-tuner-sequence-buttons button:hover {
+    background: rgba(0, 140, 255, 0.24);
+    border-color: rgb(0, 140, 255);
+}
+
+#intro-tuner .intro-tuner-sequence-buttons button:active {
     background: rgba(0, 140, 255, 0.4);
 }
 
@@ -545,17 +792,13 @@ body.ui-hidden #orientation-message {
 }
 
 #warning-text {
-    position: absolute;
-    top: 50% !important;
-    left: 50% !important;
-    transform: translate(-50%, -50%);
+    position: relative;
     color: white;
     font-size: 2.5em;
     text-align: center;
     opacity: 0;
-    z-index: 101;
+    z-index: 1;
     pointer-events: none;
-    transition: opacity 0.5s ease-out;
 }
 
 #mobile-controls {

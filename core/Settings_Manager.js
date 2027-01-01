@@ -61,7 +61,8 @@ window.gameSettings = {
     devMode: false,
     invertY: false,
     fov: 90,
-    playIntroOnLoad: true
+    playIntroOnLoad: true,
+    skipLongIntro: false
 };
 
 window.loadSettings = function () {

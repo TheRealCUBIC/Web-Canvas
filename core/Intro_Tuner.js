@@ -1,7 +1,8 @@
 /* Intro_Tuner.js
    Temporary floating panel for tuning every value used by the intro:
-   camera orbit, ground wave, sky reveal, and grid/world look.
-   Hidden by default: with Dev Mode on, press F2 to show/hide it. Drag the header to move it.
+   camera orbit, ground wave, sky reveal, grid/world look, and sequence jumps.
+   Hidden by default: press F2 to show/hide it (works with or without Dev Mode).
+   Drag the header to move it.
 */
 
 (function () {
@@ -457,7 +458,8 @@
                 groundStartDelay: 'Ground delay updated (Replay applies it mid-run)',
                 duration: 'Duration updated',
                 skyTileSize: 'Sky square size rebuilt',
-                playIntroOnLoad: 'Intro-on-load preference updated (Replay applies it)'
+                playIntroOnLoad: 'Intro-on-load preference updated (Replay applies it)',
+                skipLongIntro: 'Skip Long Intro updated (applies on next run)'
             };
             if (labels[key] && key) setStatus(labels[key]);
         });
@@ -473,6 +475,44 @@
         } else if (window.startIntroAnimation) {
             window.startIntroAnimation();
             setStatus('Intro animation restarted');
+        }
+    }
+
+    function jumpSequenceTo(stage) {
+        if (stage === 'loader') {
+            if (window.restartBootSequence) {
+                window.restartBootSequence({ minLoaderTime: 650 });
+                setStatus('Restarting from the loader…');
+            } else {
+                setStatus('Loader restart unavailable', true);
+            }
+            return;
+        }
+        if (stage === 'opening') {
+            if (window.jumpToPreIntroOpening && window.jumpToPreIntroOpening()) setStatus('Jumped to L-corner opening');
+            else setStatus('Opening jump unavailable (finish loading / landscape)', true);
+            return;
+        }
+        if (stage === 'intro') {
+            if (window.jumpToIntroSequence && window.jumpToIntroSequence()) setStatus('Jumped to intro');
+            else setStatus('Intro jump unavailable (finish loading / landscape)', true);
+            return;
+        }
+        if (stage === 'menu') {
+            if (window.jumpToMainMenu && window.jumpToMainMenu()) setStatus('Jumped to main menu');
+            else setStatus('Menu jump unavailable (finish loading)', true);
+        }
+    }
+
+    function skipSequencePart(part) {
+        if (part === 'opening') {
+            if (window.skipPreIntroOpening && window.skipPreIntroOpening()) setStatus('Opening skipped');
+            else setStatus('Opening is not active', true);
+            return;
+        }
+        if (part === 'intro') {
+            if (window.skipIntroToMainMenu && window.skipIntroToMainMenu()) setStatus('Intro skipped — main menu');
+            else setStatus('Skip intro unavailable (finish loading)', true);
         }
     }
 
@@ -499,6 +539,7 @@
         window.gameSettings.introAnimation = Object.assign({}, DEFAULT_INTRO_ANIMATION);
         Object.assign(window.gameSettings, DEFAULT_GRID);
         window.gameSettings.playIntroOnLoad = true;
+        window.gameSettings.skipLongIntro = false;
 
         // Restore grid-backed objects and visuals.
         if (window.updateTextureSize) window.updateTextureSize(window.gameSettings);
@@ -525,6 +566,7 @@
             },
             introAnimation: Object.assign({}, window.gameSettings.introAnimation),
             playIntroOnLoad: window.gameSettings.playIntroOnLoad !== false,
+            skipLongIntro: window.gameSettings.skipLongIntro === true,
             grid: grid
         };
     }
@@ -558,7 +600,7 @@
 
     function setOpen(open) {
         if (!panel) return;
-        const isOpen = !!open && !!window.isDevMode;
+        const isOpen = !!open;
         panel.classList.toggle('is-hidden', !isOpen);
         panel.setAttribute('aria-hidden', String(!isOpen));
     }
@@ -566,16 +608,10 @@
     window.setIntroTunerOpen = setOpen;
     window.toggleIntroTuner = function () {
         if (!panel) return;
-        if (!window.isDevMode) {
-            setOpen(false);
-            return;
-        }
         setOpen(panel.classList.contains('is-hidden'));
     };
-    // Called by UI_System when Dev Mode is toggled (F3 / double-tap FPS).
-    window.setIntroTunerDevMode = function (enabled) {
-        if (!enabled && panel) setOpen(false);
-    };
+    // Kept for compatibility with UI_System; the tuner stays available in all modes.
+    window.setIntroTunerDevMode = function () { };
 
     // --- Browser storage for camera values ---------------------------------
     function loadCameraOverrides() {
@@ -617,6 +653,39 @@
 
         bodyElement = panel.querySelector('#intro-tuner-body');
         footerElement = panel.querySelector('#intro-tuner-footer');
+
+        // Sequence section (jump/skip controls + skip-long-intro switch)
+        const sequenceSection = createSection('Sequence', true);
+        const sequenceControls = document.createElement('div');
+        sequenceControls.className = 'intro-tuner-sequence';
+        sequenceControls.innerHTML = `
+            <div class="intro-tuner-sequence-label">Jump to</div>
+            <div class="intro-tuner-sequence-buttons">
+                <button type="button" id="intro-tuner-jump-loader" title="Restart from the boot loader">Loader</button>
+                <button type="button" id="intro-tuner-jump-opening" title="Play the L-corner opening from the start">Opening</button>
+                <button type="button" id="intro-tuner-jump-intro" title="Start the existing intro animation">Intro</button>
+                <button type="button" id="intro-tuner-jump-menu" title="Jump straight to the main menu">Menu</button>
+            </div>
+            <div class="intro-tuner-sequence-label">Skip</div>
+            <div class="intro-tuner-sequence-buttons">
+                <button type="button" id="intro-tuner-skip-opening" title="Finish the L-corner opening immediately">Skip Opening</button>
+                <button type="button" id="intro-tuner-skip-intro" title="Skip the intro and show the main menu">Skip Intro</button>
+            </div>
+        `;
+        sequenceSection.appendChild(sequenceControls);
+        sequenceControls.querySelector('#intro-tuner-jump-loader').addEventListener('click', () => jumpSequenceTo('loader'));
+        sequenceControls.querySelector('#intro-tuner-jump-opening').addEventListener('click', () => jumpSequenceTo('opening'));
+        sequenceControls.querySelector('#intro-tuner-jump-intro').addEventListener('click', () => jumpSequenceTo('intro'));
+        sequenceControls.querySelector('#intro-tuner-jump-menu').addEventListener('click', () => jumpSequenceTo('menu'));
+        sequenceControls.querySelector('#intro-tuner-skip-opening').addEventListener('click', () => skipSequencePart('opening'));
+        sequenceControls.querySelector('#intro-tuner-skip-intro').addEventListener('click', () => skipSequencePart('intro'));
+        createCheckboxRow(sequenceSection, {
+            key: 'skipLongIntro',
+            label: 'Skip Long Intro (Window → Menu)',
+            get: () => window.gameSettings.skipLongIntro === true,
+            set: (checked) => { window.gameSettings.skipLongIntro = !!checked; },
+            apply: () => { }
+        });
 
         // Camera section
         const cameraSection = createSection('Camera', true);
@@ -726,10 +795,9 @@
         panel.querySelector('#intro-tuner-copy').addEventListener('click', copyValues);
         panel.querySelector('#intro-tuner-close').addEventListener('click', () => setOpen(false));
 
-        // F2 toggles the panel from anywhere, but only while Dev Mode is on.
+        // F2 toggles the panel from anywhere (works with or without Dev Mode).
         window.addEventListener('keydown', function (event) {
             if (event.code !== 'F2' && event.key !== 'F2') return;
-            if (!window.isDevMode) return;
             event.preventDefault();
             event.stopPropagation();
             if (event.repeat) return;

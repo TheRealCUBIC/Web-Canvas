@@ -28,6 +28,23 @@ let joystickActive = false;
 let joystickStartX, joystickStartY, joystickCurrentX, joystickCurrentY;
 let touchIdentifierForJoystick = null;
 
+function preloadBootImage(src) {
+    return new Promise(function (resolve, reject) {
+        const img = new Image();
+        img.onload = function () {
+            if (typeof img.decode === 'function') {
+                img.decode().then(resolve).catch(resolve);
+            } else {
+                resolve();
+            }
+        };
+        img.onerror = function () {
+            reject(new Error('Failed to load ' + src));
+        };
+        img.src = src;
+    });
+}
+
 function initUI() {
     // DOM Element Retrieval
     fpsCounterElement = document.getElementById('fps-counter');
@@ -93,6 +110,15 @@ function initUI() {
                 });
             }
             return Promise.resolve();
+        });
+        window.BootPreloader.add('corner-sprites', function () {
+            return Promise.all([
+                preloadBootImage('assests/images/header/L_corner_of_the_selected.webp'),
+                preloadBootImage('assests/images/header/R_corner_of_the_selected.webp')
+            ]);
+        });
+        window.BootPreloader.add('fatal-error-background', function () {
+            return preloadBootImage('assests/images/Blanck_Canvas/Global_Sprites/Error.webp');
         });
     }
 
@@ -233,7 +259,7 @@ window.setDevMode = function (enabled, announce) {
     if (window.gameSettings) window.gameSettings.devMode = window.isDevMode;
     if (window.saveSettings) window.saveSettings();
 
-    // Temporary Intro Tuner is only usable while Dev Mode is on; close it if disabled.
+    // The F2 Intro Tuner stays available regardless of Dev Mode.
     if (window.setIntroTunerDevMode) window.setIntroTunerDevMode(window.isDevMode);
 
     // Announcement

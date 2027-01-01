@@ -12,6 +12,25 @@
 </head>
 
 <body class="intro-active title-menu-active">
+    <div id="boot-loader" role="status" aria-live="polite">
+        <div class="boot-loader-inner">
+            <div id="boot-loader-title" class="boot-loader-title">LOADING</div>
+            <div class="boot-loader-bar"><div id="boot-loader-progress-fill"></div></div>
+            <div id="boot-loader-detail">Preparing assets…</div>
+        </div>
+    </div>
+
+    <div id="pre-intro" aria-hidden="true">
+        <div class="pre-intro-curtain" data-curtain="top"></div>
+        <div class="pre-intro-curtain" data-curtain="bottom"></div>
+        <div class="pre-intro-curtain" data-curtain="left"></div>
+        <div class="pre-intro-curtain" data-curtain="right"></div>
+        <div class="pre-intro-corner tl" data-corner="tl"><span></span></div>
+        <div class="pre-intro-corner tr" data-corner="tr"><span></span></div>
+        <div class="pre-intro-corner bl" data-corner="bl"><span></span></div>
+        <div class="pre-intro-corner br" data-corner="br"><span></span></div>
+    </div>
+
     <div id="game-elements-wrapper">
         <div id="intro-menu" aria-hidden="true" inert>
             <div class="intro-menu-inner">
@@ -47,7 +66,6 @@
             <canvas id="fps-graph"></canvas>
         </div>
         <div id="version-text">Alpha C311226</div>
-        <div id="warning-text"></div>
 
         <div id="dev-overlay"></div>
 
@@ -65,6 +83,17 @@
         <div id="sprint-sprite-display"></div>
         <div id="crouch-sprite-display"></div>
         <div id="flying-sprite-display"></div>
+    </div>
+
+    <div id="fatal-error-screen" aria-hidden="true">
+        <div id="fatal-error-backdrop"></div>
+        <div id="fatal-error-card">
+            <span class="fatal-corner top-left"></span>
+            <span class="fatal-corner top-right"></span>
+            <span class="fatal-corner bottom-left"></span>
+            <span class="fatal-corner bottom-right"></span>
+            <div id="warning-text"></div>
+        </div>
     </div>
 
 
@@ -119,10 +148,12 @@
             const el = document.getElementById('warning-text');
             if (el) {
                 el.style.opacity = 1;
-                el.style.background = 'rgba(120,0,0,0.85)';
-                el.style.padding = '10px 14px';
-                el.style.zIndex = '99999';
                 el.textContent = 'Error: ' + msg;
+            }
+            const fatalScreen = document.getElementById('fatal-error-screen');
+            if (fatalScreen) {
+                fatalScreen.classList.add('is-visible');
+                fatalScreen.setAttribute('aria-hidden', 'false');
             }
 
             // When dev mode is on, every error goes through the announcement system.
@@ -175,20 +206,92 @@
         window.isGameBooted = false;
         if (typeof window.isDevMode === 'undefined') window.isDevMode = false;
 
+        // --- Boot Loader Overlay ---
+        function updateBootLoaderDisplay(tasks) {
+            const list = Array.isArray(tasks) ? tasks : [];
+            const total = list.length;
+            const done = list.filter((t) => t.status === 'done').length;
+            const failed = list.filter((t) => t.status === 'failed').length;
+            const settled = done + failed;
+            const title = document.getElementById('boot-loader-title');
+            const fill = document.getElementById('boot-loader-progress-fill');
+            const detail = document.getElementById('boot-loader-detail');
+            if (title) title.textContent = total ? `LOADING ${settled}/${total}` : 'LOADING';
+            if (fill) fill.style.width = total ? `${Math.round((settled / total) * 100)}%` : '0%';
+            if (detail) {
+                if (!total) {
+                    detail.textContent = 'Preparing assets…';
+                } else if (settled < total) {
+                    const pending = list.filter((t) => t.status === 'pending').map((t) => t.name).join(', ');
+                    detail.textContent = pending ? `Waiting for ${pending}` : 'Preparing assets…';
+                } else if (failed) {
+                    detail.textContent = `${failed} asset${failed === 1 ? '' : 's'} failed to preload`;
+                } else {
+                    detail.textContent = 'All assets ready';
+                }
+            }
+        }
+
+        window.initBootLoader = function () {
+            const loader = document.getElementById('boot-loader');
+            if (!loader) return;
+            if (window.BootPreloader && window.BootPreloader.subscribe) {
+                window.BootPreloader.subscribe(updateBootLoaderDisplay);
+            } else {
+                updateBootLoaderDisplay(window.BootPreloader ? window.BootPreloader.getTasks() : []);
+            }
+        };
+
+        window.showBootLoader = function () {
+            const loader = document.getElementById('boot-loader');
+            if (!loader) return;
+            loader.classList.remove('is-hidden');
+            loader.setAttribute('aria-hidden', 'false');
+            updateBootLoaderDisplay(window.BootPreloader ? window.BootPreloader.getTasks() : []);
+        };
+
+        window.hideBootLoader = function () {
+            const loader = document.getElementById('boot-loader');
+            if (!loader) return;
+            loader.classList.add('is-hidden');
+            loader.setAttribute('aria-hidden', 'true');
+        };
+
         // --- Entry Point ---
-        window.startBootSequence = function () {
+        let bootSequenceRunId = 0;
+        window.startBootSequence = function (options) {
+            options = options || {};
+            const runId = ++bootSequenceRunId;
+            window.isGameBooted = false;
+            if (window.showBootLoader) window.showBootLoader();
             const preload = window.BootPreloader ? window.BootPreloader.whenReady() : Promise.resolve();
-            return Promise.resolve(preload).catch(function (error) {
+            const ready = Promise.resolve(preload).catch(function (error) {
                 if (window.reportError) window.reportError('Boot preload failed: ' + (error && error.message ? error.message : error), '', 0, 0, error);
-            }).then(function () {
+            });
+            const minTime = Math.max(0, Number(options.minLoaderTime) || 0);
+            const minDelay = minTime > 0
+                ? new Promise(function (resolve) { setTimeout(resolve, minTime); })
+                : Promise.resolve();
+            return Promise.all([ready, minDelay]).then(function () {
+                if (runId !== bootSequenceRunId) return;
                 window.isGameBooted = true;
-                // Start the intro once all preload tasks are done and the screen is landscape.
+                if (window.hideBootLoader) window.hideBootLoader();
+                // Start the opening once all preload tasks are done and the screen is landscape.
                 // More preload steps can be appended with window.BootPreloader.add(name, task).
                 if (window.tryStartIntroSequence) window.tryStartIntroSequence();
             });
         };
 
+        window.restartBootSequence = function (options) {
+            options = Object.assign({ minLoaderTime: 650 }, options || {});
+            if (window.resetIntroForBoot) window.resetIntroForBoot();
+            return window.startBootSequence(options);
+        };
+
         window.onload = function () {
+            // 0. Boot loader overlay (shows preloader progress until every task settles)
+            if (window.initBootLoader) window.initBootLoader();
+
             // 1. Load Settings (Settings_System.js)
             window.loadSettings();
 
@@ -246,7 +349,8 @@
                     if (window.isDevMode && window.updateFPSGraph) window.updateFPSGraph(fps);
                 }
 
-                // 1. Visuals Update (intro camera/menu, grid fade, intro wave, sky)
+                // 1. Visuals Update (opening sequence, intro camera/menu, grid fade, intro wave, sky)
+                if (window.updatePreIntroSequence) window.updatePreIntroSequence(deltaTime);
                 if (window.isIntroSequenceActive && window.updateIntroSequence) window.updateIntroSequence(deltaTime);
                 if (window.isIntroAnimationPlaying && window.updateIntroAnimation) window.updateIntroAnimation(deltaTime);
                 else {
