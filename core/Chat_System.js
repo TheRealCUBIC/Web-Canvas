@@ -74,20 +74,29 @@
         if (chatLog) chatLog.scrollTop = chatLog.scrollHeight;
     }
 
-    // Older messages sit higher in the log and fade out like the loader log;
-    // the newest message at the bottom stays fully opaque.
+    // Only the cut-off top edge of a full, scrollable log fades a little;
+    // every fully visible message keeps full opacity.
+    const TOP_FADE_PX = 28;
+    const TOP_FADE_OPACITY = 0.72;
+
     function updateLogFade() {
         if (!chatLog) return;
         const rows = chatLog.children;
         if (!rows.length) return;
-        const logRect = chatLog.getBoundingClientRect();
-        const newestRect = rows[rows.length - 1].getBoundingClientRect();
-        const rowHeight = newestRect.height || 30;
-        const fadeDistance = Math.max(rowHeight * 6, 100);
+        const overflowing = chatLog.scrollHeight > chatLog.clientHeight + 1;
+        if (!overflowing) {
+            for (let i = 0; i < rows.length; i++) rows[i].style.opacity = '';
+            return;
+        }
+        const logTop = chatLog.getBoundingClientRect().top;
         for (let i = 0; i < rows.length; i++) {
             const rect = rows[i].getBoundingClientRect();
-            const distance = Math.max(0, logRect.bottom - rect.bottom);
-            const opacity = Math.max(0.08, 1 - (distance / fadeDistance) * 0.92);
+            const distance = rect.bottom - logTop;
+            let opacity = 1;
+            if (distance < TOP_FADE_PX) {
+                const t = Math.max(0, distance) / TOP_FADE_PX;
+                opacity = TOP_FADE_OPACITY + (1 - TOP_FADE_OPACITY) * t;
+            }
             rows[i].style.opacity = opacity.toFixed(3);
         }
     }
@@ -536,6 +545,7 @@
         if (chatOpen || !chatContainer || !chatInput) return false;
         chatOpen = true;
         window.isChatOpen = true;
+        if (document.body) document.body.classList.add('chat-open');
         clearMovementInput();
 
         if (idleTimer) {
@@ -577,6 +587,7 @@
         if (!chatOpen) return;
         chatOpen = false;
         window.isChatOpen = false;
+        if (document.body) document.body.classList.remove('chat-open');
         if (chatContainer) chatContainer.classList.remove('is-open');
         if (chatInput) {
             chatInput.value = '';

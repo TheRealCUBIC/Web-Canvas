@@ -789,9 +789,14 @@ body.ui-hidden #orientation-message {
     text-overflow: ellipsis;
 }
 
+:root {
+    /* Clears the top edge on fullscreen 16:9 displays and aligns with the tuner. */
+    --hud-top-inset: max(56px, 5.2vh);
+}
+
 #fps-container {
     position: absolute;
-    top: 32px;
+    top: var(--hud-top-inset);
     left: 10px;
     display: flex;
     align-items: center;
@@ -820,7 +825,7 @@ body.ui-hidden #orientation-message {
 
 #dev-overlay {
     position: absolute;
-    top: 84px;
+    top: calc(var(--hud-top-inset) + 52px);
     left: 10px;
     background-color: rgba(0, 0, 0, 0.45);
     -webkit-backdrop-filter: blur(10px);
@@ -844,6 +849,12 @@ body.ui-hidden #orientation-message {
     background-color: rgba(0, 0, 0, 0.5);
     padding: 5px 10px;
     z-index: 100;
+    transition: bottom 0.15s ease, opacity 0.4s ease, visibility 0.4s ease;
+}
+
+/* The open chat bar owns the bottom edge, so the version label clears it. */
+body.chat-open #version-text {
+    bottom: calc(10px + var(--chat-input-height));
 }
 
 #warning-text {
@@ -1314,6 +1325,7 @@ body.ui-hidden .announcement-corner {
     --chat-font-size: clamp(14px, 1.295vw, 19.6px);
     --chat-max-width: min(672px, 50.4vw, calc(100vw - 32px));
     --chat-idle-bottom-gap: 32px;
+    --chat-input-height: calc(var(--chat-font-size) * 1.2 + 12px);
 }
 
 #chat-container {
@@ -1347,12 +1359,13 @@ body.title-menu-active #chat-container {
     flex-direction: column;
     align-items: flex-start;
     gap: 2px;
-    width: 100%;
+    width: min(100%, calc(var(--chat-max-width) + 24px));
     max-height: 50vh;
     padding: 0 12px;
     box-sizing: border-box;
     overflow-y: auto;
     overflow-x: hidden;
+    overscroll-behavior: contain;
     pointer-events: none;
     opacity: 1;
     transition: opacity 0.35s ease;
@@ -1369,6 +1382,21 @@ body.title-menu-active #chat-container {
 
 #chat-container.is-open #chat-log {
     pointer-events: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.4) transparent;
+}
+
+#chat-container.is-open #chat-log::-webkit-scrollbar {
+    display: block;
+    width: 6px;
+}
+
+#chat-container.is-open #chat-log::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.4);
+}
+
+#chat-container.is-open #chat-log::-webkit-scrollbar-track {
+    background: transparent;
 }
 
 .chat-message {
