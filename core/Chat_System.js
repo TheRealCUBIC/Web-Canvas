@@ -111,6 +111,269 @@
         touchActivity();
     }
 
+    // --- Minecraft-style text formatting & link parsing --------------------
+
+    const MC_COLORS = {
+        '0': '#000000',
+        '1': '#0000AA',
+        '2': '#00AA00',
+        '3': '#00AAAA',
+        '4': '#AA0000',
+        '5': '#AA00AA',
+        '6': '#FFAA00',
+        '7': '#AAAAAA',
+        '8': '#555555',
+        '9': '#5555FF',
+        'a': '#55FF55',
+        'b': '#55FFFF',
+        'c': '#FF5555',
+        'd': '#FF55FF',
+        'e': '#FFFF55',
+        'f': '#FFFFFF'
+    };
+    const MC_CODE_RE = /^[0-9a-fk-or]$/i;
+    const OBFUSCATED_GLYPHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+    let obfuscationTimer = null;
+
+    function createTextStyle() {
+        return {
+            color: null,
+            bold: false,
+            italic: false,
+            underline: false,
+            strike: false,
+            obfuscated: false
+        };
+    }
+
+    function applyMinecraftCode(style, rawCode) {
+        const code = String(rawCode).toLowerCase();
+        if (MC_COLORS[code]) {
+            style.color = MC_COLORS[code];
+            style.bold = false;
+            style.italic = false;
+            style.underline = false;
+            style.strike = false;
+            style.obfuscated = false;
+        } else if (code === 'l') {
+            style.bold = true;
+        } else if (code === 'o') {
+            style.italic = true;
+        } else if (code === 'n') {
+            style.underline = true;
+        } else if (code === 'm') {
+            style.strike = true;
+        } else if (code === 'k') {
+            style.obfuscated = true;
+        } else if (code === 'r') {
+            style.color = null;
+            style.bold = false;
+            style.italic = false;
+            style.underline = false;
+            style.strike = false;
+            style.obfuscated = false;
+        }
+    }
+
+    function isPlainTextStyle(style) {
+        return !style.color && !style.bold && !style.italic &&
+            !style.underline && !style.strike && !style.obfuscated;
+    }
+
+    function scrambleObfuscatedText(text) {
+        let result = '';
+        for (let i = 0; i < text.length; i++) {
+            const ch = text.charAt(i);
+            if (/\s/.test(ch)) {
+                result += ch;
+            } else {
+                result += OBFUSCATED_GLYPHS.charAt(Math.floor(Math.random() * OBFUSCATED_GLYPHS.length));
+            }
+        }
+        return result;
+    }
+
+    function refreshObfuscatedText() {
+        if (!chatLog) return;
+        const nodes = chatLog.querySelectorAll('.mc-obfuscated');
+        if (!nodes.length) {
+            if (obfuscationTimer) {
+                clearInterval(obfuscationTimer);
+                obfuscationTimer = null;
+            }
+            return;
+        }
+        for (let i = 0; i < nodes.length; i++) {
+            const original = nodes[i].getAttribute('data-text') || '';
+            nodes[i].textContent = scrambleObfuscatedText(original);
+        }
+    }
+
+    function ensureObfuscationTicker() {
+        if (obfuscationTimer) return;
+        obfuscationTimer = setInterval(refreshObfuscatedText, 55);
+    }
+
+    function trimUrlTail(raw) {
+        let display = raw;
+        while (display.length > 0) {
+            const last = display.charAt(display.length - 1);
+            if (/[.,!?;:'"]/.test(last)) {
+                display = display.slice(0, -1);
+                continue;
+            }
+            if (last === ')' || last === ']' || last === '}') {
+                const open = last === ')' ? '(' : (last === ']' ? '[' : '{');
+                const opens = (display.split(open).length - 1);
+                const closes = (display.split(last).length - 1);
+                if (closes > opens) {
+                    display = display.slice(0, -1);
+                    continue;
+                }
+            }
+            break;
+        }
+        return display;
+    }
+
+    function matchUrlAt(text, index) {
+        const ch = text.charAt(index);
+        if (ch !== 'h' && ch !== 'H' && ch !== 'w' && ch !== 'W') return null;
+        const match = text.slice(index).match(/^(?:https?:\/\/|www\.)[^\s<>"']+/i);
+        if (!match) return null;
+        const display = trimUrlTail(match[0]);
+        if (!display) return null;
+        const prefixMatch = display.match(/^(?:https?:\/\/|www\.)/i);
+        if (!prefixMatch || display.length <= prefixMatch[0].length) return null;
+        let href = display;
+        if (/^www\./i.test(href)) href = 'https://' + href;
+        try {
+            const parsed = new URL(href);
+            if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+            href = parsed.href;
+        } catch (e) {
+            return null;
+        }
+        return { display: display, href: href, length: display.length };
+    }
+
+    function isMinecraftCodeAt(text, index, previousWasFormat) {
+        const ch = text.charAt(index);
+        let allowed = false;
+        if (ch === '\u00A7') {
+            allowed = true;
+        } else if (ch === '&') {
+            // Allow & codes without eating URL query separators or words like R&B.
+            const previous = index > 0 ? text.charAt(index - 1) : '';
+            allowed = index === 0 || previousWasFormat || !previous || /[\s([{<]/.test(previous);
+        }
+        if (!allowed) return null;
+        const code = text.charAt(index + 1);
+        return code && MC_CODE_RE.test(code) ? code : null;
+    }
+
+    function tokenizeChatText(text) {
+        const source = String(text == null ? '' : text);
+        const runs = [];
+        const style = createTextStyle();
+        let buffer = '';
+        let index = 0;
+        let previousWasFormat = false;
+
+        function flushText() {
+            if (!buffer) return;
+            runs.push({ type: 'text', text: buffer, style: Object.assign({}, style) });
+            buffer = '';
+        }
+
+        while (index < source.length) {
+            const code = isMinecraftCodeAt(source, index, previousWasFormat);
+            if (code) {
+                flushText();
+                applyMinecraftCode(style, code);
+                index += 2;
+                previousWasFormat = true;
+                continue;
+            }
+            const link = matchUrlAt(source, index);
+            if (link) {
+                flushText();
+                runs.push({
+                    type: 'link',
+                    text: link.display,
+                    url: link.href,
+                    style: Object.assign({}, style)
+                });
+                index += link.length;
+                previousWasFormat = false;
+                continue;
+            }
+            buffer += source.charAt(index);
+            index++;
+            previousWasFormat = false;
+        }
+        flushText();
+        return runs;
+    }
+
+    function applyChatRunStyle(element, style) {
+        if (style.color) element.style.color = style.color;
+        if (style.bold) element.style.fontWeight = 'bold';
+        if (style.italic) element.style.fontStyle = 'italic';
+        const decorations = [];
+        if (style.underline) decorations.push('underline');
+        if (style.strike) decorations.push('line-through');
+        if (decorations.length) element.style.textDecorationLine = decorations.join(' ');
+    }
+
+    function setChatRunContent(element, run) {
+        if (run.style.obfuscated) {
+            element.classList.add('mc-obfuscated');
+            element.setAttribute('data-text', run.text);
+            element.textContent = scrambleObfuscatedText(run.text);
+            ensureObfuscationTicker();
+        } else {
+            element.textContent = run.text;
+        }
+    }
+
+    function renderChatText(container, text) {
+        const runs = tokenizeChatText(text);
+        if (!runs.length) {
+            container.textContent = '';
+            return;
+        }
+        if (runs.length === 1 && runs[0].type === 'text' && isPlainTextStyle(runs[0].style)) {
+            container.textContent = runs[0].text;
+            return;
+        }
+        const fragment = document.createDocumentFragment();
+        for (let i = 0; i < runs.length; i++) {
+            const run = runs[i];
+            if (run.type === 'link') {
+                const link = document.createElement('a');
+                link.className = 'chat-link';
+                // Keep navigation behind the in-game confirmation prompt.
+                link.href = '#';
+                link.setAttribute('data-url', run.url);
+                link.title = run.url;
+                link.rel = 'noopener noreferrer';
+                applyChatRunStyle(link, run.style);
+                setChatRunContent(link, run);
+                fragment.appendChild(link);
+            } else if (isPlainTextStyle(run.style)) {
+                fragment.appendChild(document.createTextNode(run.text));
+            } else {
+                const span = document.createElement('span');
+                span.className = 'chat-format';
+                applyChatRunStyle(span, run.style);
+                setChatRunContent(span, run);
+                fragment.appendChild(span);
+            }
+        }
+        container.replaceChildren(fragment);
+    }
+
     function addPlayerMessage(text) {
         const row = document.createElement('div');
         row.className = 'chat-message chat-message-player';
@@ -127,7 +390,7 @@
 
         const content = document.createElement('span');
         content.className = 'chat-text';
-        content.textContent = text;
+        renderChatText(content, text);
 
         row.appendChild(face);
         row.appendChild(sender);
@@ -141,10 +404,99 @@
 
         const content = document.createElement('span');
         content.className = 'chat-text';
-        content.textContent = text;
+        renderChatText(content, text);
 
         row.appendChild(content);
         appendRow(row);
+    }
+
+    // --- External link confirmation ----------------------------------------
+
+    let pendingLinkUrl = null;
+    let pendingLinkAnnouncement = null;
+
+    function isSafeExternalHttpUrl(url) {
+        try {
+            const parsed = new URL(String(url));
+            return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function closePendingLinkAnnouncement() {
+        if (pendingLinkAnnouncement && typeof pendingLinkAnnouncement.close === 'function') {
+            pendingLinkAnnouncement.close();
+        }
+        pendingLinkAnnouncement = null;
+        pendingLinkUrl = null;
+    }
+
+    function openExternalLink(url) {
+        if (!isSafeExternalHttpUrl(url)) return false;
+        try {
+            const opened = window.open(url, '_blank', 'noopener,noreferrer');
+            if (opened) {
+                try { opened.opener = null; } catch (e) { /* ignore */ }
+            }
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function requestExternalLink(url) {
+        if (!isSafeExternalHttpUrl(url)) return;
+        // The confirmation stays until the player presses Proceed or Cancel.
+        if (pendingLinkAnnouncement && pendingLinkAnnouncement.element &&
+            pendingLinkAnnouncement.element.isConnected) {
+            return;
+        }
+        closePendingLinkAnnouncement();
+        pendingLinkUrl = url;
+
+        const createAnnouncement = window.createAnnouncement;
+        if (typeof createAnnouncement !== 'function') {
+            openExternalLink(url);
+            pendingLinkUrl = null;
+            return;
+        }
+
+        pendingLinkAnnouncement = createAnnouncement({
+            text: 'You are leaving the game to another website. Are you sure you want to proceed?',
+            detail: url,
+            imageUrl: 'assests/images/Blanck_Canvas/Global_Sprites/Error.webp',
+            persistent: true,
+            actions: [
+                {
+                    label: 'Proceed',
+                    primary: true,
+                    onClick: function () {
+                        openExternalLink(url);
+                        pendingLinkUrl = null;
+                        pendingLinkAnnouncement = null;
+                    }
+                },
+                {
+                    label: 'Cancel',
+                    onClick: function () {
+                        pendingLinkUrl = null;
+                        pendingLinkAnnouncement = null;
+                    }
+                }
+            ]
+        });
+    }
+
+    function onChatLogClick(event) {
+        if (!chatLog) return;
+        const target = event.target;
+        const link = target && target.closest ? target.closest('.chat-link[data-url]') : null;
+        if (!link || !chatLog.contains(link)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const url = link.getAttribute('data-url');
+        if (url) requestExternalLink(url);
     }
 
     // --- Commands -----------------------------------------------------------
@@ -724,6 +1076,7 @@
 
         chatInput.addEventListener('keydown', onChatInputKeyDown);
         chatInput.addEventListener('blur', onChatInputBlur);
+        chatLog.addEventListener('click', onChatLogClick);
         chatLog.addEventListener('scroll', updateLogFade, { passive: true });
         window.addEventListener('resize', updateLogFade);
         window.addEventListener('keydown', onGlobalChatKeyDown, true);

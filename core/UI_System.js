@@ -348,28 +348,93 @@ function attachAnnouncementCorners(announcement) {
 }
 
 // Expose these for other modules to use
-window.createAnnouncement = function (text, imageUrl) {
+window.createAnnouncement = function (textOrOptions, imageUrl) {
+    const options = (textOrOptions && typeof textOrOptions === 'object' && !Array.isArray(textOrOptions))
+        ? Object.assign({}, textOrOptions)
+        : { text: textOrOptions, imageUrl: imageUrl };
+
     const announcement = document.createElement('div');
     announcement.className = 'announcement';
-    const textElement = document.createElement('p');
-    textElement.textContent = text;
+    if (options.persistent || (Array.isArray(options.actions) && options.actions.length)) {
+        announcement.classList.add('announcement-persistent');
+    }
+
     const imageElement = document.createElement('img');
     imageElement.alt = 'Announcement Icon';
-    if (imageUrl) {
-        imageElement.src = imageUrl;
+    const resolvedImageUrl = options.imageUrl;
+    if (resolvedImageUrl) {
+        imageElement.src = resolvedImageUrl;
         imageElement.onerror = () => { imageElement.style.display = 'none'; };
     } else {
         imageElement.style.display = 'none';
     }
 
+    const body = document.createElement('div');
+    body.className = 'announcement-body';
+
+    const textElement = document.createElement('p');
+    textElement.className = 'announcement-text';
+    textElement.textContent = options.text == null ? '' : String(options.text);
+    body.appendChild(textElement);
+
+    if (options.detail) {
+        const detailElement = document.createElement('div');
+        detailElement.className = 'announcement-detail';
+        detailElement.textContent = String(options.detail);
+        body.appendChild(detailElement);
+    }
+
+    const actions = Array.isArray(options.actions) ? options.actions : [];
+    let actionRow = null;
+    if (actions.length) {
+        actionRow = document.createElement('div');
+        actionRow.className = 'announcement-actions';
+        actions.forEach((action) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'announcement-action' + (action && action.primary ? ' is-primary' : '');
+            btn.textContent = action && action.label ? String(action.label) : 'OK';
+            btn.addEventListener('click', (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                let shouldClose = true;
+                try {
+                    if (action && typeof action.onClick === 'function') {
+                        const result = action.onClick();
+                        if (result === false) shouldClose = false;
+                    }
+                } finally {
+                    if (shouldClose && announcement.isConnected) {
+                        closeAnnouncement();
+                    }
+                }
+            });
+            actionRow.appendChild(btn);
+        });
+        body.appendChild(actionRow);
+    }
+
     announcement.appendChild(imageElement);
-    announcement.appendChild(textElement);
+    announcement.appendChild(body);
     announcementContainer.appendChild(announcement);
+
     const destroyCorners = attachAnnouncementCorners(announcement);
-    setTimeout(() => {
+    let closed = false;
+    function closeAnnouncement() {
+        if (closed) return;
+        closed = true;
         destroyCorners();
         announcement.remove();
-    }, 5000);
+    }
+
+    if (!options.persistent) {
+        const duration = Number.isFinite(options.duration) ? options.duration : 5000;
+        setTimeout(() => {
+            closeAnnouncement();
+        }, duration);
+    }
+
+    return { element: announcement, close: closeAnnouncement };
 }
 
 window.updateDevOverlay = function (deltaTime) {
