@@ -266,6 +266,8 @@ window.updatePlayer = function (deltaTime) {
     if (!window.isLandscape) return;
     // Intro/menu/pause owns the camera until the player enters the canvas.
     if (!window.isPlayerControlEnabled) return;
+    // Freeze movement/camera while the chat input is open.
+    if (window.isChatOpen) return;
     const dt = Math.max(0, deltaTime || 0);
 
     // NoClip only works in Dev Mode, and it is an extension of flying.

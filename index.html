@@ -15,7 +15,9 @@
     <div id="boot-loader" role="status" aria-live="polite">
         <div class="boot-loader-inner">
             <div id="boot-loader-title" class="boot-loader-title">LOADING</div>
-            <div class="boot-loader-bar"><div id="boot-loader-progress-fill"></div></div>
+            <div class="boot-loader-bar">
+                <div id="boot-loader-progress-fill"></div>
+            </div>
             <div id="boot-loader-prompt" class="boot-loader-prompt">Press any key or button to start</div>
         </div>
         <div id="boot-loader-detail" class="boot-loader-log" aria-live="polite"></div>
@@ -84,6 +86,14 @@
         <div id="sprint-sprite-display"></div>
         <div id="crouch-sprite-display"></div>
         <div id="flying-sprite-display"></div>
+
+        <div id="chat-container" class="is-idle" aria-label="Chat">
+            <div id="chat-log" role="log" aria-live="polite"></div>
+            <div id="chat-input-row">
+                <input id="chat-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+                    maxlength="256" placeholder="Type a message or /command..." aria-label="Chat message or command">
+            </div>
+        </div>
     </div>
 
     <div id="fatal-error-screen" aria-hidden="true">
@@ -119,6 +129,7 @@
     <script src="core/Movement_System.js"></script>
     <script src="core/UI_System.js"></script>
     <script src="core/Intro_System.js"></script>
+    <script src="core/Chat_System.js"></script>
     <script src="core/Intro_Tuner.js"></script>
     <script>
         // Global error reporting (also routed through announcements when Dev Mode is on)

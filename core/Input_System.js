@@ -333,7 +333,7 @@ function onDocumentTouchStart(event) {
     }
 
     // Handle Camera Touch Logic only while player controls are active (never during intro/menu)
-    if (window.isLandscape && window.isPlayerControlEnabled &&
+    if (window.isLandscape && window.isPlayerControlEnabled && !window.isChatOpen &&
         (window.isPointerLocked || window.isMobileDevice())) {
         for (let i = 0; i < event.changedTouches.length; i++) {
             const touch = event.changedTouches[i];
@@ -392,8 +392,9 @@ function onDocumentTouchEnd(event) {
 
 function handleDocumentClick(event) {
     if (!window.isPlayerControlEnabled) return;
+    if (window.isChatOpen) return;
     const target = event.target;
-    if (target && target.closest && target.closest('#intro-menu, #intro-tuner, button, a, input, textarea, select, label')) return;
+    if (target && target.closest && target.closest('#intro-menu, #intro-tuner, #chat-container, button, a, input, textarea, select, label')) return;
 
     // Lock pointer + fullscreen when clicking into the game
     if (!window.isPointerLocked && !window.isMobileDevice()) {
@@ -436,6 +437,9 @@ function onKeyDown(event) {
 
     // Don't capture game controls while typing in an actual input field.
     if (typing) return;
+
+    // Chat owns gameplay keys while it is open.
+    if (window.isChatOpen) return;
 
     // Escape closes the in-game pause menu and returns to the player view.
     if ((event.code === 'Escape' || event.key === 'Escape') && window.resumeFromPausedMenu) {
@@ -495,8 +499,13 @@ function onPointerLockChange() {
         const wasLocked = window.isPointerLocked;
         window.isPointerLocked = false;
         window.renderer.domElement.style.cursor = window.isPlayerControlEnabled ? 'grab' : 'default';
-        // Losing pointer lock during gameplay (e.g. browser-level exit) pauses into the menu.
-        if (wasLocked && window.isPlayerControlEnabled && window.pauseIntroSequence) {
+        // Losing pointer lock during gameplay (e.g. browser-level exit) pauses into the
+        // menu, unless pointer lock was released deliberately to type in chat.
+        const releasedByChat = window.__chatReleasedPointerLockAt &&
+            (performance.now() - window.__chatReleasedPointerLockAt < 1500);
+        if (releasedByChat) window.__chatReleasedPointerLockAt = 0;
+        if (wasLocked && window.isPlayerControlEnabled && !window.isChatOpen && !releasedByChat &&
+            window.pauseIntroSequence) {
             window.pauseIntroSequence();
         }
     }

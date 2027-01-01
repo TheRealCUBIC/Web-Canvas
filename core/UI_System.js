@@ -288,6 +288,65 @@ function updateMobileControlsVisibility() {
     }
 }
 
+// Announcement corner markers are fixed elements attached to <body> so their
+// backdrop luminance threshold samples the 3D scene behind them instead of
+// being isolated inside the announcement's animated stacking context.
+function attachAnnouncementCorners(announcement) {
+    const positions = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
+    const corners = positions.map(pos => {
+        const span = document.createElement('span');
+        span.className = `announcement-corner ${pos}`;
+        span.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(span);
+        return span;
+    });
+    let active = true;
+    let rafId = 0;
+
+    function destroy() {
+        if (!active) return;
+        active = false;
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = 0;
+        corners.forEach(corner => corner.remove());
+    }
+
+    function updateCorners() {
+        if (!active) return;
+        if (!announcement.isConnected) {
+            destroy();
+            return;
+        }
+        const rect = announcement.getBoundingClientRect();
+        const opacity = parseFloat(getComputedStyle(announcement).opacity);
+        if (rect.width <= 0 || rect.height <= 0 || !isFinite(opacity) || opacity <= 0.001) {
+            corners.forEach(corner => { corner.style.opacity = '0'; });
+        } else {
+            const rootStyle = getComputedStyle(document.documentElement);
+            const size = parseFloat(rootStyle.getPropertyValue('--announcement-corner-size')) || 30;
+            const offset = parseFloat(rootStyle.getPropertyValue('--announcement-corner-offset')) || 10;
+            const leftX = rect.left - offset;
+            const rightX = rect.right - size + offset;
+            const topY = rect.top - offset;
+            const bottomY = rect.bottom - size + offset;
+            corners[0].style.left = `${leftX}px`;
+            corners[0].style.top = `${topY}px`;
+            corners[1].style.left = `${rightX}px`;
+            corners[1].style.top = `${topY}px`;
+            corners[2].style.left = `${leftX}px`;
+            corners[2].style.top = `${bottomY}px`;
+            corners[3].style.left = `${rightX}px`;
+            corners[3].style.top = `${bottomY}px`;
+            const clampedOpacity = Math.max(0, Math.min(1, opacity));
+            corners.forEach(corner => { corner.style.opacity = String(clampedOpacity); });
+        }
+        rafId = requestAnimationFrame(updateCorners);
+    }
+
+    rafId = requestAnimationFrame(updateCorners);
+    return destroy;
+}
+
 // Expose these for other modules to use
 window.createAnnouncement = function (text, imageUrl) {
     const announcement = document.createElement('div');
@@ -303,16 +362,14 @@ window.createAnnouncement = function (text, imageUrl) {
         imageElement.style.display = 'none';
     }
 
-    ['top-left', 'top-right', 'bottom-left', 'bottom-right'].forEach(pos => {
-        const span = document.createElement('span');
-        span.className = `corner ${pos}`;
-        announcement.appendChild(span);
-    });
-
     announcement.appendChild(imageElement);
     announcement.appendChild(textElement);
     announcementContainer.appendChild(announcement);
-    setTimeout(() => { announcement.remove(); }, 5000);
+    const destroyCorners = attachAnnouncementCorners(announcement);
+    setTimeout(() => {
+        destroyCorners();
+        announcement.remove();
+    }, 5000);
 }
 
 window.updateDevOverlay = function (deltaTime) {
@@ -456,17 +513,32 @@ window.updateButtonSprites = function () {
     const crouchButton = document.getElementById('crouch-button');
 
     const loadImage = (url, element) => {
+        // The sprite is used as a CSS mask, so only its opaque pixels take part in
+        // the adaptive black/white backdrop threshold.
+        if (element.dataset.spriteUrl === url && element.classList.contains('sprite-button')) return;
         const img = new Image();
-        img.onload = () => { element.style.backgroundImage = `url(${url})`; element.textContent = ''; };
-        img.onerror = () => { element.style.backgroundImage = 'none'; element.style.backgroundColor = 'red'; element.textContent = 'ERROR'; };
+        img.onload = () => {
+            element.dataset.spriteUrl = url;
+            element.style.setProperty('--action-mask', `url("${url}")`);
+            element.style.backgroundImage = 'none';
+            element.style.backgroundColor = '';
+            element.classList.add('sprite-button');
+            element.textContent = '';
+        };
+        img.onerror = () => {
+            element.classList.remove('sprite-button');
+            element.style.removeProperty('--action-mask');
+            element.style.backgroundImage = 'none';
+            element.style.backgroundColor = 'red';
+            element.textContent = 'ERROR';
+        };
         img.src = url;
     };
 
     try {
-        if (jumpButton) { jumpButton.classList.add('sprite-button'); loadImage(SPRITE_JUMP, jumpButton); }
-        if (sprintButton) { sprintButton.classList.add('sprite-button'); loadImage(SPRITE_SPRINT, sprintButton); }
+        if (jumpButton) loadImage(SPRITE_JUMP, jumpButton);
+        if (sprintButton) loadImage(SPRITE_SPRINT, sprintButton);
         if (crouchButton) {
-            crouchButton.classList.add('sprite-button');
             const crouchSprite = window.isCrouchingToggled ? SPRITE_STANDING : SPRITE_CROUCH;
             loadImage(crouchSprite, crouchButton);
         }

@@ -848,6 +848,9 @@ body.ui-hidden #orientation-message {
     pointer-events: none;
 }
 
+/* Mobile controls adapt to the scene behind them: every opaque pixel of the
+   button sprites and joystick shapes turns white over dark scenery and black
+   over bright scenery (luminance threshold, not a full colour inversion). */
 #mobile-controls {
     position: absolute;
     bottom: 30px;
@@ -868,25 +871,41 @@ body.ui-hidden #orientation-message {
     width: 120px;
     height: 120px;
     margin-left: 20px;
-    background-color: rgba(255, 255, 255, 0.2);
+    background-color: transparent;
     border-radius: 50%;
     display: flex;
     justify-content: center;
     align-items: center;
     pointer-events: auto;
-    opacity: 0.8;
+    opacity: 1;
+}
+
+#joystick-container::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    pointer-events: none;
+    -webkit-backdrop-filter: grayscale(1) contrast(10000%) invert(1);
+    backdrop-filter: grayscale(1) contrast(10000%) invert(1);
+    -webkit-mask-image: radial-gradient(circle closest-side at center, transparent 0 calc(100% - 5px), #000 calc(100% - 4px) 100%);
+    mask-image: radial-gradient(circle closest-side at center, transparent 0 calc(100% - 5px), #000 calc(100% - 4px) 100%);
 }
 
 #joystick {
     width: 60px;
     height: 60px;
-    background-color: rgba(255, 255, 255, 0.5);
+    background-color: transparent;
     border-radius: 50%;
     position: absolute;
     left: 50%;
     top: 50%;
     transform: translate(-50%, -50%);
     touch-action: none;
+    -webkit-backdrop-filter: grayscale(1) contrast(10000%) invert(1);
+    backdrop-filter: grayscale(1) contrast(10000%) invert(1);
+    -webkit-mask-image: radial-gradient(circle closest-side at center, #000 0 calc(100% - 1px), transparent 100%);
+    mask-image: radial-gradient(circle closest-side at center, #000 0 calc(100% - 1px), transparent 100%);
 }
 
 .action-buttons {
@@ -916,16 +935,27 @@ body.ui-hidden #orientation-message {
 }
 
 .action-button.sprite-button {
+    background-color: transparent;
     color: transparent;
+    box-shadow: none;
+    -webkit-backdrop-filter: grayscale(1) contrast(10000%) invert(1);
+    backdrop-filter: grayscale(1) contrast(10000%) invert(1);
+    -webkit-mask-image: var(--action-mask);
+    mask-image: var(--action-mask);
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-position: center;
+    mask-position: center;
+    -webkit-mask-size: contain;
+    mask-size: contain;
 }
 
 .action-button:active {
-    background-color: rgba(0, 0, 0, 0.8);
-    transform: scale(0.95);
+    transform: scale(0.93);
 }
 
 .action-button.active {
-    background-color: rgba(255, 255, 255, 0.8);
+    transform: scale(0.9);
 }
 
 #orientation-message {
@@ -1069,44 +1099,56 @@ body.ui-hidden #orientation-message {
     object-fit: contain;
 }
 
-/* Generic Corner logic */
-.announcement .corner {
-    position: absolute;
-    width: 30px;
-    height: 30px;
-    background-size: contain;
-    background-repeat: no-repeat;
+:root {
+    --announcement-corner-size: 30px;
+    --announcement-corner-offset: 10px;
+}
+
+/* Corner markers sit outside the announcement box as fixed elements so their
+   per-pixel luminance threshold samples the scene behind them: white over dark
+   scenery, black over bright scenery, only inside the corner shape. */
+.announcement-corner {
+    position: fixed;
+    width: var(--announcement-corner-size);
+    height: var(--announcement-corner-size);
     pointer-events: none;
     z-index: 2100;
-    display: block !important;
-    /* Fallback indicators if images fail */
-    background-color: transparent;
+    opacity: 0;
+    will-change: left, top, opacity;
+    -webkit-backdrop-filter: grayscale(1) contrast(10000%) invert(1);
+    backdrop-filter: grayscale(1) contrast(10000%) invert(1);
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-position: center;
+    mask-position: center;
+    -webkit-mask-size: 100% 100%;
+    mask-size: 100% 100%;
 }
 
-.announcement .top-left {
-    background-image: url('assests/images/header/L_corner_of_the_selected.webp');
-    top: -10px;
-    left: -10px;
+.announcement-corner.top-left {
+    -webkit-mask-image: url('assests/images/header/L_corner_of_the_selected.webp');
+    mask-image: url('assests/images/header/L_corner_of_the_selected.webp');
 }
 
-.announcement .top-right {
-    background-image: url('assests/images/header/R_corner_of_the_selected.webp');
-    top: -10px;
-    right: -10px;
+.announcement-corner.top-right {
+    -webkit-mask-image: url('assests/images/header/R_corner_of_the_selected.webp');
+    mask-image: url('assests/images/header/R_corner_of_the_selected.webp');
 }
 
-.announcement .bottom-left {
-    background-image: url('assests/images/header/R_corner_of_the_selected.webp');
-    bottom: -10px;
-    left: -10px;
+.announcement-corner.bottom-left {
+    -webkit-mask-image: url('assests/images/header/R_corner_of_the_selected.webp');
+    mask-image: url('assests/images/header/R_corner_of_the_selected.webp');
     transform: rotate(180deg);
 }
 
-.announcement .bottom-right {
-    background-image: url('assests/images/header/L_corner_of_the_selected.webp');
-    bottom: -10px;
-    right: -10px;
+.announcement-corner.bottom-right {
+    -webkit-mask-image: url('assests/images/header/L_corner_of_the_selected.webp');
+    mask-image: url('assests/images/header/L_corner_of_the_selected.webp');
     transform: rotate(180deg);
+}
+
+body.ui-hidden .announcement-corner {
+    display: none !important;
 }
 
 @keyframes slideIn {
@@ -1232,6 +1274,11 @@ body.ui-hidden #orientation-message {
 }
 
 @media (max-height: 768px) {
+    :root {
+        --announcement-corner-size: 20px;
+        --announcement-corner-offset: 5px;
+    }
+
     #announcement-container {
         bottom: auto;
         top: 20px;
@@ -1250,30 +1297,137 @@ body.ui-hidden #orientation-message {
     .announcement img {
         height: 30px;
     }
+}
 
-    .announcement .corner {
-        width: 20px;
-        height: 20px;
-    }
+/* --- Minecraft-style Chat / Console --- */
+#chat-container {
+    position: fixed;
+    left: 20px;
+    bottom: 24px;
+    width: min(560px, calc(100vw - 40px));
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 6px;
+    z-index: 2400;
+    color: #ffffff;
+    font-family: 'Minecraft', monospace;
+    pointer-events: none;
+}
 
-    .announcement .top-left {
-        top: -5px;
-        left: -5px;
-    }
+#chat-log {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    max-height: 45vh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    pointer-events: none;
+    opacity: 1;
+    transition: opacity 0.35s ease;
+    scrollbar-width: none;
+}
 
-    .announcement .top-right {
-        top: -5px;
-        right: -5px;
-    }
+#chat-log::-webkit-scrollbar {
+    display: none;
+}
 
-    .announcement .bottom-left {
-        bottom: -5px;
-        left: -5px;
-    }
+#chat-container.is-idle #chat-log {
+    opacity: 0;
+}
 
-    .announcement .bottom-right {
-        bottom: -5px;
-        right: -5px;
+#chat-container.is-open #chat-log {
+    pointer-events: auto;
+}
+
+.chat-message {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: fit-content;
+    max-width: 100%;
+    padding: 3px 8px;
+    box-sizing: border-box;
+    background-color: rgba(0, 0, 0, 0.55);
+    color: #ffffff;
+    font-size: 16px;
+    line-height: 1.35;
+    text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.9);
+    overflow-wrap: anywhere;
+}
+
+.chat-message-system {
+    background-color: rgba(0, 0, 0, 0.45);
+}
+
+.chat-message-system.chat-system-error {
+    color: #ff5555;
+}
+
+.chat-message-system.chat-system-success {
+    color: #55ff55;
+}
+
+.chat-face {
+    width: 24px;
+    height: 24px;
+    flex: 0 0 auto;
+    object-fit: cover;
+    image-rendering: pixelated;
+    border: 1px solid rgba(0, 0, 0, 0.65);
+    box-sizing: border-box;
+}
+
+.chat-sender {
+    flex: 0 0 auto;
+    color: #ffffff;
+    font-weight: bold;
+}
+
+.chat-text {
+    min-width: 0;
+    white-space: pre-wrap;
+}
+
+#chat-input-row {
+    display: none;
+    width: 100%;
+    pointer-events: auto;
+}
+
+#chat-container.is-open #chat-input-row {
+    display: flex;
+}
+
+#chat-input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 5px 8px;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 0;
+    outline: none;
+    background-color: rgba(0, 0, 0, 0.62);
+    color: #ffffff;
+    font-family: 'Minecraft', monospace;
+    font-size: 16px;
+    line-height: 1.35;
+    text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.9);
+    caret-color: #ffffff;
+}
+
+#chat-input:focus {
+    border-color: #ffffff;
+    background-color: rgba(0, 0, 0, 0.78);
+}
+
+#chat-input::placeholder {
+    color: rgba(255, 255, 255, 0.45);
+}
+
+@media (pointer: coarse) {
+    #chat-container {
+        bottom: 170px;
     }
 }
 
