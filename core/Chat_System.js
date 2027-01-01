@@ -544,7 +544,6 @@
         if (chatOpen || !chatContainer || !chatInput) return false;
         chatOpen = true;
         window.isChatOpen = true;
-        if (document.body) document.body.classList.add('chat-open');
         clearMovementInput();
 
         if (idleTimer) {
@@ -583,10 +582,12 @@
 
     function closeChat(options) {
         options = options || {};
-        if (!chatOpen) return;
+        if (!chatOpen) {
+            if (chatContainer) chatContainer.classList.remove('is-open');
+            return;
+        }
         chatOpen = false;
         window.isChatOpen = false;
-        if (document.body) document.body.classList.remove('chat-open');
         if (chatContainer) chatContainer.classList.remove('is-open');
         if (chatInput) {
             chatInput.value = '';

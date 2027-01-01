@@ -852,8 +852,8 @@ body.ui-hidden #orientation-message {
     transition: bottom 0.15s ease, opacity 0.4s ease, visibility 0.4s ease;
 }
 
-/* The open chat bar owns the bottom edge, so the version label clears it. */
-body.chat-open #version-text {
+/* The open chat input owns the bottom edge, so only then does the version label clear it. */
+#chat-container.is-open ~ #version-text {
     bottom: calc(10px + var(--chat-input-height));
 }
 
