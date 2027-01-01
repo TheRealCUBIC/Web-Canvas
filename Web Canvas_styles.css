@@ -790,8 +790,8 @@ body.ui-hidden #orientation-message {
 }
 
 :root {
-    /* Clears the top edge on fullscreen 16:9 displays and aligns with the tuner. */
-    --hud-top-inset: max(56px, 5.2vh);
+    /* Keep the HUD near the top edge without touching it on fullscreen 16:9 displays. */
+    --hud-top-inset: max(24px, 2.2vh);
 }
 
 #fps-container {
