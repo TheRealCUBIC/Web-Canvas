@@ -62,7 +62,7 @@ window.gameSettings = {
     invertY: false,
     fov: 90,
     playIntroOnLoad: true,
-    skipLongIntro: true
+    skipLongIntro: false
 };
 
 window.loadSettings = function () {
@@ -143,13 +143,6 @@ window.loadSettings = function () {
             }
             localStorage.setItem('blankCanvasGridTransitionV2', '1');
             localStorage.setItem('blankCanvasSettings', JSON.stringify(gs));
-        }
-
-        // One-time upgrade: Skip Long Intro is now enabled by default.
-        if (!localStorage.getItem('blankCanvasSkipLongIntroV2')) {
-            window.gameSettings.skipLongIntro = true;
-            localStorage.setItem('blankCanvasSkipLongIntroV2', '1');
-            localStorage.setItem('blankCanvasSettings', JSON.stringify(window.gameSettings));
         }
 
         // Apply Physics Settings to Global Variables used by Movement_System

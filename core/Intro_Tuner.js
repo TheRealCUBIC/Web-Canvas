@@ -600,7 +600,7 @@
         window.gameSettings.introAnimation = Object.assign({}, DEFAULT_INTRO_ANIMATION);
         Object.assign(window.gameSettings, DEFAULT_GRID);
         window.gameSettings.playIntroOnLoad = true;
-        window.gameSettings.skipLongIntro = true;
+        window.gameSettings.skipLongIntro = false;
 
         // Restore grid-backed objects and visuals.
         if (window.updateTextureSize) window.updateTextureSize(window.gameSettings);
