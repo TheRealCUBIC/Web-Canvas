@@ -57,7 +57,8 @@
         elapsed: 0,
         active: false,
         completed: false,
-        forceIntro: false
+        forceIntro: false,
+        revealScene: false
     };
     window.preIntroSequence = preIntro;
 
@@ -185,15 +186,23 @@
         if (window.setSkyBackgroundMode) window.setSkyBackgroundMode('full');
     }
 
+    function isSkipLongIntroEnabled() {
+        return !!(window.gameSettings && window.gameSettings.skipLongIntro === true);
+    }
+
     function prepareSceneBehindPreIntro() {
-        const skipLongIntro = !!(window.gameSettings && window.gameSettings.skipLongIntro === true);
+        const skipLongIntro = isSkipLongIntroEnabled();
+        preIntro.revealScene = skipLongIntro;
         if (skipLongIntro) {
+            // Shortened flow: show the final sky/title scene behind the opening and
+            // run the camera orbit/spin across the window-open phase so the scene is
+            // already spinning when it is revealed.
             sequence.baseDuration = getBaseIntroDuration();
             sequence.duration = sequence.baseDuration;
             sequence.groundDelay = 0;
             sequence.groundStarted = true;
-            applyOrbitPose(sequence.baseDuration);
             prepareTitleMenuVisualBackdrop();
+            applyOrbitPose(0);
         } else {
             sequence.baseDuration = 0;
             sequence.duration = 0;
@@ -210,20 +219,32 @@
         const cx = W / 2;
         const cy = H / 2;
         const p = clamp01(progress);
-        // Each corner box occupies its own screen quadrant with its bracket vertex
-        // anchored at the exact center, so the four brackets unite into a plus.
+        // In the plus the four corner squares overlap slightly so their inner bars
+        // sit exactly on the centre lines (single-thickness plus, no double bars).
+        const h = S * 0.1; // half the sprite's 20%-wide bar
+        const bar = S * 0.2;
         const starts = {
-            tl: { left: cx - S, top: cy - S },
-            tr: { left: cx, top: cy - S },
-            bl: { left: cx - S, top: cy },
-            br: { left: cx, top: cy }
+            tl: { left: cx - S + h, top: cy - S + h },
+            tr: { left: cx - h, top: cy - S + h },
+            bl: { left: cx - S + h, top: cy - h },
+            br: { left: cx - h, top: cy - h }
         };
-        // Each L corner travels past its own screen corner so it ends fully off-screen.
+        // Each bracket keeps its orientation and travels along the diagonal from its
+        // outer vertex straight through the screen corner that matches its shape,
+        // ending just past the corner so the full bracket is off-screen exactly when
+        // the window is fully open. All four use the same linear progress, so they
+        // stay point-symmetric and perfectly in sync.
+        const dx = cx - h;
+        const dy = cy - h;
+        const out = (bar * 1.12) / Math.min(dx, dy);
+        const ex = dx * out;
+        const ey = dy * out;
         const ends = {
-            tl: { left: -S, top: -S },
-            tr: { left: W, top: -S },
-            bl: { left: -S, top: H },
-            br: { left: W, top: H }
+            // tl(┘) → bottom-right, tr(└) → bottom-left, bl(┐) → top-right, br(┌) → top-left
+            tl: { left: W + ex - S, top: H + ey - S },
+            tr: { left: -ex, top: H + ey - S },
+            bl: { left: W + ex - S, top: -ey },
+            br: { left: -ex, top: -ey }
         };
         const boxes = {};
         for (const key of ['tl', 'tr', 'bl', 'br']) {
@@ -248,7 +269,8 @@
         if (!els) return;
         const W = Math.max(1, window.innerWidth || 1);
         const H = Math.max(1, window.innerHeight || 1);
-        const S = Math.max(46, Math.min(140, Math.min(W, H) * 0.135));
+        // Matches the visualiser proportions (corner box ≈ 10% of the short edge).
+        const S = Math.max(44, Math.min(240, Math.min(W, H) * 0.10));
         const phase = preIntro.phase;
         let scale = 0;
         let opacity = 0;
@@ -271,7 +293,7 @@
             opacity = 0;
         } else if (phase === 'open') {
             const t = clamp01(preIntro.elapsed / Math.max(0.001, PRE_INTRO_TIMING.open));
-            moveProgress = easeInOutCubic(t);
+            moveProgress = t;
             scale = 1;
             opacity = 1;
         }
@@ -289,12 +311,14 @@
             el.style.opacity = String(opacity);
         }
 
-        // The hole is the rectangle between the four bracket vertices (the inner
-        // corners of each L); it grows from the center to cover the whole viewport.
-        const holeLeft = Math.max(0, Math.min(W, boxes.tl.left + S));
-        const holeRight = Math.max(0, Math.min(W, boxes.tr.left));
-        const holeTop = Math.max(0, Math.min(H, boxes.tl.top + S));
-        const holeBottom = Math.max(0, Math.min(H, boxes.bl.top));
+        // The hole follows the inner edges of the bracket bars so the white corners
+        // stay on the black curtains framing the window instead of blending into the
+        // white reveal. The brackets are point-symmetric around the centre.
+        const bar = S * 0.2;
+        const holeLeft = Math.max(0, Math.min(W, boxes.br.left + bar));
+        const holeRight = Math.max(0, Math.min(W, boxes.bl.left + S - bar));
+        const holeTop = Math.max(0, Math.min(H, boxes.br.top + bar));
+        const holeBottom = Math.max(0, Math.min(H, boxes.tl.top + S - bar));
         const holeW = Math.max(0, holeRight - holeLeft);
         const holeH = Math.max(0, holeBottom - holeTop);
 
@@ -351,6 +375,7 @@
 
         const els = getPreIntroElements();
         if (els) {
+            els.root.classList.toggle('pre-intro-reveal-scene', preIntro.revealScene);
             els.root.classList.add('is-active');
             els.root.setAttribute('aria-hidden', 'false');
         }
@@ -435,7 +460,14 @@
                 return;
             }
         }
-        if (preIntro.active) renderPreIntroFrame();
+        if (!preIntro.active) return;
+        if (preIntro.revealScene && preIntro.phase === 'open') {
+            // Skipped long intro: orbit/spin the camera across the window-open phase
+            // so the revealed scene is already moving and lands on the title pose.
+            const openT = clamp01(preIntro.elapsed / Math.max(0.001, PRE_INTRO_TIMING.open));
+            applyOrbitPose(sequence.baseDuration * openT);
+        }
+        renderPreIntroFrame();
     }
     window.updatePreIntroSequence = updatePreIntroSequence;
 

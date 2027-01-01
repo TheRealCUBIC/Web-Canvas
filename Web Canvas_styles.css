@@ -86,10 +86,18 @@ canvas {
     display: none;
     overflow: hidden;
     pointer-events: none;
+    /* The window reveals nothing but pure white before the intro starts. */
+    background: #fff;
 }
 
 #pre-intro.is-active {
     display: block;
+}
+
+/* With Skip Long Intro the window reveals the sky/title scene instead; the
+   camera orbit runs during the open phase so the scene is already spinning. */
+#pre-intro.pre-intro-reveal-scene {
+    background: transparent;
 }
 
 .pre-intro-curtain {
@@ -110,10 +118,10 @@ canvas {
     background-repeat: no-repeat;
 }
 
-.pre-intro-corner.tl { transform-origin: right bottom; }
-.pre-intro-corner.tr { transform-origin: left bottom; }
-.pre-intro-corner.bl { transform-origin: right top; }
-.pre-intro-corner.br { transform-origin: left top; }
+.pre-intro-corner.tl { transform-origin: 90% 90%; }
+.pre-intro-corner.tr { transform-origin: 10% 90%; }
+.pre-intro-corner.bl { transform-origin: 90% 10%; }
+.pre-intro-corner.br { transform-origin: 10% 10%; }
 
 .pre-intro-corner.tl span {
     background-image: url('assests/images/header/L_corner_of_the_selected.webp');
