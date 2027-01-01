@@ -690,6 +690,16 @@
         chatInput.addEventListener('keydown', onChatInputKeyDown);
         chatInput.addEventListener('blur', onChatInputBlur);
         window.addEventListener('keydown', onGlobalChatKeyDown, true);
+
+        // If gameplay control ends while chat is open (pause, title menu, UI hidden),
+        // close chat so it can never be left open/hidden and freeze movement later.
+        if (document.body && window.MutationObserver) {
+            new MutationObserver(function () {
+                if (chatOpen && !canOpenChat()) {
+                    closeChat({ requestPointerLock: false });
+                }
+            }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+        }
     }
 
     if (document.readyState === 'loading') {

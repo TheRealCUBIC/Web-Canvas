@@ -502,15 +502,17 @@ body.ui-hidden #orientation-message {
     -webkit-user-select: none;
     user-select: none;
     position: fixed;
-    top: 10px;
+    top: 56px;
     right: 10px;
     /* Above loader, opening, intro, menu, fatal error and the portrait lock. */
     z-index: 10001;
     width: min(390px, calc(100vw - 20px));
-    max-height: calc(100vh - 20px);
+    max-height: calc(100vh - 76px);
     display: flex;
     flex-direction: column;
-    background: rgba(6, 10, 16, 0.95);
+    background: rgba(6, 10, 16, 0.82);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
     color: #e8f1ff;
     border: 1px solid rgba(0, 140, 255, 0.65);
     border-radius: 0;
@@ -529,7 +531,7 @@ body.ui-hidden #orientation-message {
     justify-content: space-between;
     gap: 8px;
     padding: 7px 8px 7px 10px;
-    background: rgba(0, 0, 0, 0.85);
+    background: rgba(0, 0, 0, 0.55);
     border-bottom: 2px solid rgb(0, 140, 255);
     cursor: move;
     touch-action: none;
@@ -778,7 +780,7 @@ body.ui-hidden #orientation-message {
 #intro-tuner .intro-tuner-footer {
     padding: 5px 10px;
     border-top: 1px solid rgba(0, 140, 255, 0.35);
-    background: rgba(0, 0, 0, 0.85);
+    background: rgba(0, 0, 0, 0.55);
     color: #9fb8d6;
     font-size: 10px;
     min-height: 12px;
@@ -800,7 +802,9 @@ body.ui-hidden #orientation-message {
 #fps-counter {
     color: white;
     font-size: 1.2em;
-    background-color: rgba(0, 0, 0, 0.5);
+    background-color: rgba(0, 0, 0, 0.45);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
     padding: 5px 10px;
     touch-action: manipulation;
 }
@@ -808,7 +812,9 @@ body.ui-hidden #orientation-message {
 #fps-graph {
     width: 100px;
     height: 40px;
-    background-color: rgba(0, 0, 0, 0.5);
+    background-color: rgba(0, 0, 0, 0.45);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
     display: none;
 }
 
@@ -816,7 +822,9 @@ body.ui-hidden #orientation-message {
     position: absolute;
     top: 60px;
     left: 10px;
-    background-color: rgba(0, 0, 0, 0.6);
+    background-color: rgba(0, 0, 0, 0.45);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
     color: white;
     font-family: 'Inter', sans-serif;
     font-size: 14px;
@@ -1071,7 +1079,9 @@ body.ui-hidden #orientation-message {
 
 .announcement {
     position: relative;
-    background-color: rgba(0, 0, 0, 0.8);
+    background-color: rgba(0, 0, 0, 0.55);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
     color: white;
     padding: 20px 40px;
     margin-bottom: 10px;
@@ -1300,19 +1310,30 @@ body.ui-hidden .announcement-corner {
 }
 
 /* --- Minecraft-style Chat / Console --- */
+:root {
+    --chat-font-size: clamp(20px, 1.85vw, 28px);
+    --chat-max-width: min(960px, 72vw, calc(100vw - 32px));
+}
+
 #chat-container {
     position: fixed;
-    left: 20px;
-    bottom: 24px;
-    width: min(560px, calc(100vw - 40px));
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
     display: flex;
     flex-direction: column;
     justify-content: flex-end;
     gap: 6px;
-    z-index: 2400;
+    z-index: 850;
     color: #ffffff;
     font-family: 'Minecraft', monospace;
     pointer-events: none;
+}
+
+/* The title/main menu hides the entire chat; pause keeps it behind the menu. */
+body.title-menu-active #chat-container {
+    display: none !important;
 }
 
 #chat-log {
@@ -1320,7 +1341,10 @@ body.ui-hidden .announcement-corner {
     flex-direction: column;
     align-items: flex-start;
     gap: 2px;
-    max-height: 45vh;
+    width: 100%;
+    max-height: 50vh;
+    padding: 0 16px;
+    box-sizing: border-box;
     overflow-y: auto;
     overflow-x: hidden;
     pointer-events: none;
@@ -1344,21 +1368,23 @@ body.ui-hidden .announcement-corner {
 .chat-message {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
     width: fit-content;
-    max-width: 100%;
-    padding: 3px 8px;
+    max-width: var(--chat-max-width);
+    padding: 3px 12px;
     box-sizing: border-box;
-    background-color: rgba(0, 0, 0, 0.55);
+    background-color: rgba(0, 0, 0, 0.5);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
     color: #ffffff;
-    font-size: 16px;
-    line-height: 1.35;
-    text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.9);
+    font-size: var(--chat-font-size);
+    line-height: 1.2;
+    text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.85);
     overflow-wrap: anywhere;
 }
 
 .chat-message-system {
-    background-color: rgba(0, 0, 0, 0.45);
+    background-color: rgba(0, 0, 0, 0.42);
 }
 
 .chat-message-system.chat-system-error {
@@ -1370,19 +1396,19 @@ body.ui-hidden .announcement-corner {
 }
 
 .chat-face {
-    width: 24px;
-    height: 24px;
+    width: 1.35em;
+    height: 1.35em;
     flex: 0 0 auto;
-    object-fit: cover;
-    image-rendering: pixelated;
-    border: 1px solid rgba(0, 0, 0, 0.65);
-    box-sizing: border-box;
+    object-fit: contain;
+    border: none;
+    background: transparent;
+    image-rendering: auto;
 }
 
 .chat-sender {
     flex: 0 0 auto;
     color: #ffffff;
-    font-weight: bold;
+    font-weight: normal;
 }
 
 .chat-text {
@@ -1394,6 +1420,9 @@ body.ui-hidden .announcement-corner {
     display: none;
     width: 100%;
     pointer-events: auto;
+    background-color: rgba(0, 0, 0, 0.5);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
 }
 
 #chat-container.is-open #chat-input-row {
@@ -1403,26 +1432,26 @@ body.ui-hidden .announcement-corner {
 #chat-input {
     width: 100%;
     box-sizing: border-box;
-    padding: 5px 8px;
-    border: 1px solid rgba(255, 255, 255, 0.35);
+    padding: 8px 16px;
+    border: none;
     border-radius: 0;
     outline: none;
-    background-color: rgba(0, 0, 0, 0.62);
+    background-color: transparent;
     color: #ffffff;
     font-family: 'Minecraft', monospace;
-    font-size: 16px;
-    line-height: 1.35;
-    text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.9);
+    font-size: var(--chat-font-size);
+    line-height: 1.2;
+    text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.85);
     caret-color: #ffffff;
 }
 
 #chat-input:focus {
-    border-color: #ffffff;
-    background-color: rgba(0, 0, 0, 0.78);
+    border-color: transparent;
+    background-color: transparent;
 }
 
 #chat-input::placeholder {
-    color: rgba(255, 255, 255, 0.45);
+    color: rgba(255, 255, 255, 0.4);
 }
 
 @media (pointer: coarse) {
