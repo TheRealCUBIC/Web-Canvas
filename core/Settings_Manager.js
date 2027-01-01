@@ -145,6 +145,17 @@ window.loadSettings = function () {
             localStorage.setItem('blankCanvasSettings', JSON.stringify(gs));
         }
 
+        // One-time upgrade: the Skip Long Intro default changed back to false.
+        // Earlier builds force-enabled and saved it, so clear that old value once
+        // (including on mobile, where the persisted setting otherwise keeps skipping).
+        if (!localStorage.getItem('blankCanvasSkipLongIntroV3')) {
+            if (window.gameSettings.skipLongIntro === true) {
+                window.gameSettings.skipLongIntro = false;
+                localStorage.setItem('blankCanvasSettings', JSON.stringify(window.gameSettings));
+            }
+            localStorage.setItem('blankCanvasSkipLongIntroV3', '1');
+        }
+
         // Apply Physics Settings to Global Variables used by Movement_System
         if (typeof window.PM_ACCEL !== 'undefined') {
             window.PM_ACCEL = window.gameSettings.pm_accel;
