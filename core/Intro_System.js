@@ -45,7 +45,7 @@
     // finished; skip mode keeps the title camera spinning behind it at menu speed.
     // Kept mutable so the Intro Tuner can adjust the opening live.
     const PRE_INTRO_OPENING_DEFAULTS = Object.freeze({
-        popIn: 0.15,
+        popIn: 0.01,
         hold: 0.095,
         popOut: 0.105,
         gap: 0.05,
@@ -870,6 +870,13 @@
         sequence.phase = 'entering';
         sequence.elapsed = 0;
         if (window.hideIntroMenu) window.hideIntroMenu();
+    };
+
+    // Close the in-game pause menu and return to the player view (used by Escape).
+    window.resumeFromPausedMenu = function () {
+        if (sequence.phase !== 'paused') return false;
+        window.enterCanvas();
+        return true;
     };
 
     // Re-show the menu over the current player view (in-game pause menu = main menu variant).

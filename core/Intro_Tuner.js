@@ -26,7 +26,7 @@
     });
 
     const DEFAULT_OPENING = Object.freeze({
-        popIn: 0.15,
+        popIn: 0.01,
         hold: 0.095,
         popOut: 0.105,
         gap: 0.05,
@@ -764,7 +764,13 @@
             key: 'skipLongIntro',
             label: 'Skip Long Intro (Window → Menu)',
             get: () => window.gameSettings.skipLongIntro === true,
-            set: (checked) => { window.gameSettings.skipLongIntro = !!checked; },
+            set: (checked) => {
+                window.gameSettings.skipLongIntro = !!checked;
+                // Skip the loader's "press any key" wait when this is switched on there.
+                if (checked && window.isWaitingForStartInput && window.startFromBootWait) {
+                    window.startFromBootWait();
+                }
+            },
             apply: () => { }
         });
 

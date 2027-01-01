@@ -16,9 +16,9 @@
         <div class="boot-loader-inner">
             <div id="boot-loader-title" class="boot-loader-title">LOADING</div>
             <div class="boot-loader-bar"><div id="boot-loader-progress-fill"></div></div>
-            <div id="boot-loader-detail">Preparing assets…</div>
             <div id="boot-loader-prompt" class="boot-loader-prompt">Press any key or button to start</div>
         </div>
+        <div id="boot-loader-detail" class="boot-loader-log" aria-live="polite"></div>
     </div>
 
     <div id="pre-intro" aria-hidden="true">
@@ -209,6 +209,69 @@
         if (typeof window.isDevMode === 'undefined') window.isDevMode = false;
 
         // --- Boot Loader Overlay ---
+        const BOOT_LOG_LINE_HEIGHT = 22;
+        const BOOT_LOG_MAX_LINES = 8;
+        const BOOT_TASK_LABELS = {
+            'hdri-sky': 'HDRI sky',
+            'ground-texture': 'ground texture',
+            'blank-canvas-logo': 'Blank Canvas logo',
+            'menu-font': 'menu font',
+            'corner-sprites': 'corner sprites',
+            'fatal-error-background': 'fatal error background'
+        };
+        let bootLogEntries = [];
+        let bootLogTaskStates = new Map();
+        let bootLogSummary = '';
+
+        function formatBootTaskLabel(name) {
+            if (BOOT_TASK_LABELS[name]) return BOOT_TASK_LABELS[name];
+            return String(name || 'assets')
+                .replace(/[-_]+/g, ' ')
+                .replace(/\b[a-z]/g, (c) => c.toUpperCase());
+        }
+
+        function resetBootLoaderLog() {
+            const detail = document.getElementById('boot-loader-detail');
+            if (detail) detail.textContent = '';
+            bootLogEntries.forEach(function (entry) {
+                if (entry.el && entry.el.parentNode) entry.el.parentNode.removeChild(entry.el);
+            });
+            bootLogEntries = [];
+            bootLogTaskStates = new Map();
+            bootLogSummary = '';
+        }
+
+        function layoutBootLoaderLog() {
+            const doomed = [];
+            for (let i = 0; i < bootLogEntries.length; i++) {
+                const entry = bootLogEntries[i];
+                entry.el.style.transform = `translateY(${-i * BOOT_LOG_LINE_HEIGHT}px)`;
+                entry.el.style.opacity = String(Math.max(0, 1 - i / (BOOT_LOG_MAX_LINES - 1)));
+                if (i >= BOOT_LOG_MAX_LINES - 1) doomed.push(entry);
+            }
+            if (doomed.length) {
+                bootLogEntries = bootLogEntries.filter((entry) => !doomed.includes(entry));
+                doomed.forEach(function (entry) {
+                    // Opacity has just reached 0: unload the text once it is invisible.
+                    setTimeout(function () {
+                        if (entry.el && entry.el.parentNode) entry.el.parentNode.removeChild(entry.el);
+                    }, 320);
+                });
+            }
+        }
+
+        function appendBootLoaderLog(text) {
+            const detail = document.getElementById('boot-loader-detail');
+            if (!detail || !text) return;
+            if (bootLogEntries.length && bootLogEntries[0].text === text) return;
+            const item = document.createElement('div');
+            item.className = 'boot-loader-log-item';
+            item.textContent = text;
+            detail.appendChild(item);
+            bootLogEntries.unshift({ el: item, text: text });
+            layoutBootLoaderLog();
+        }
+
         function updateBootLoaderDisplay(tasks) {
             const list = Array.isArray(tasks) ? tasks : [];
             const total = list.length;
@@ -217,26 +280,36 @@
             const settled = done + failed;
             const title = document.getElementById('boot-loader-title');
             const fill = document.getElementById('boot-loader-progress-fill');
-            const detail = document.getElementById('boot-loader-detail');
             if (title) title.textContent = total ? `LOADING ${settled}/${total}` : 'LOADING';
             if (fill) fill.style.width = total ? `${Math.round((settled / total) * 100)}%` : '0%';
-            if (detail) {
-                if (!total) {
-                    detail.textContent = 'Preparing assets…';
-                } else if (settled < total) {
-                    const pending = list.filter((t) => t.status === 'pending').map((t) => t.name).join(', ');
-                    detail.textContent = pending ? `Waiting for ${pending}` : 'Preparing assets…';
-                } else if (failed) {
-                    detail.textContent = `${failed} asset${failed === 1 ? '' : 's'} failed to preload`;
-                } else {
-                    detail.textContent = 'All assets ready';
+
+            for (const task of list) {
+                if (!task || !task.name) continue;
+                if (bootLogTaskStates.get(task.name) === task.status) continue;
+                bootLogTaskStates.set(task.name, task.status);
+                const label = formatBootTaskLabel(task.name);
+                if (task.status === 'pending') appendBootLoaderLog(`Loading ${label}…`);
+                else if (task.status === 'done') appendBootLoaderLog(`Loaded ${label}`);
+                else if (task.status === 'failed') appendBootLoaderLog(`Failed to load ${label}`);
+            }
+
+            if (total && settled === total) {
+                const summary = failed
+                    ? `${failed} asset${failed === 1 ? '' : 's'} failed to preload`
+                    : 'All assets ready';
+                if (bootLogSummary !== summary) {
+                    bootLogSummary = summary;
+                    appendBootLoaderLog(summary);
                 }
+            } else if (!total) {
+                bootLogSummary = '';
             }
         }
 
         window.initBootLoader = function () {
             const loader = document.getElementById('boot-loader');
             if (!loader) return;
+            resetBootLoaderLog();
             if (window.BootPreloader && window.BootPreloader.subscribe) {
                 window.BootPreloader.subscribe(updateBootLoaderDisplay);
             } else {
@@ -259,9 +332,7 @@
             loader.classList.toggle('is-waiting', !!waiting);
             if (waiting) {
                 const title = document.getElementById('boot-loader-title');
-                const detail = document.getElementById('boot-loader-detail');
                 if (title) title.textContent = 'READY';
-                if (detail) detail.textContent = 'All assets ready';
             }
         };
 
@@ -282,6 +353,7 @@
         window.startFromBootWait = function () {
             if (!window.isWaitingForStartInput) return false;
             if (!window.isLandscape) return false;
+            if (window.ensureGameFullscreen) window.ensureGameFullscreen();
             window.clearBootWaitForStart();
             if (window.hideBootLoader) window.hideBootLoader();
             if (window.tryStartIntroSequence) window.tryStartIntroSequence();
@@ -332,6 +404,15 @@
             return Promise.all([ready, minDelay]).then(function () {
                 if (runId !== bootSequenceRunId) return;
                 window.isGameBooted = true;
+                // Skip Long Intro skips the "press any key" loader gate too.
+                const skipWait = !!(window.gameSettings && window.gameSettings.skipLongIntro === true);
+                if (skipWait) {
+                    if (window.ensureGameFullscreen) window.ensureGameFullscreen();
+                    if (window.hideBootLoader) window.hideBootLoader();
+                    else window.isWaitingForStartInput = false;
+                    if (window.tryStartIntroSequence) window.tryStartIntroSequence();
+                    return;
+                }
                 // Keep the loading screen visible until the player presses any button.
                 if (window.setBootLoaderWaiting) window.setBootLoaderWaiting(true);
                 else window.isWaitingForStartInput = true;
@@ -341,6 +422,7 @@
         window.restartBootSequence = function (options) {
             options = Object.assign({ minLoaderTime: 650 }, options || {});
             if (window.resetIntroForBoot) window.resetIntroForBoot();
+            resetBootLoaderLog();
             return window.startBootSequence(options);
         };
 

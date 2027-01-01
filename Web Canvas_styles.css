@@ -68,14 +68,30 @@ canvas {
 }
 
 #boot-loader-detail {
-    margin-top: 10px;
+    position: absolute;
+    left: 28px;
+    bottom: 24px;
+    width: min(520px, calc(100vw - 56px));
+    height: 176px;
+    pointer-events: none;
     color: #9fb8d6;
     font-family: 'Inter', sans-serif;
     font-size: 12px;
     letter-spacing: 0.03em;
+}
+
+.boot-loader-log-item {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    max-width: 100%;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    transform: translateY(0);
+    opacity: 1;
+    transition: transform 0.3s ease, opacity 0.3s ease;
+    will-change: transform, opacity;
 }
 
 .boot-loader-prompt {

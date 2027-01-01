@@ -52,6 +52,19 @@ window.setupInputListeners = function () {
     document.addEventListener('mozfullscreenchange', handleFullscreenChange);
     document.addEventListener('MSFullscreenChange', handleFullscreenChange);
 
+    // Focused game always goes fullscreen: retry when the window regains focus or
+    // the player interacts with the page (browsers need a user gesture for this).
+    window.addEventListener('focus', function () {
+        if (window.isLandscape && window.ensureGameFullscreen) {
+            window.ensureGameFullscreen();
+        }
+    });
+    document.addEventListener('pointerdown', function (event) {
+        if (window.isLandscape && !isTypingTarget(event.target) && window.ensureGameFullscreen) {
+            window.ensureGameFullscreen();
+        }
+    }, true);
+
     // Window Resize (General)
     window.addEventListener('resize', onWindowResize, false);
 
@@ -107,7 +120,11 @@ window.unlockGameKeyboard = function () {
     } catch (e) { }
 };
 
-window.requestGameFullscreen = function () {
+window.requestGameFullscreen = function (options) {
+    const silent = !!(options && options.silent);
+    const warn = function (message, error) {
+        if (!silent) console.warn(message, error);
+    };
     if (window.isFullscreenActive()) {
         window.lockGameKeyboard();
         return Promise.resolve();
@@ -122,14 +139,24 @@ window.requestGameFullscreen = function () {
         if (p && typeof p.then === 'function') {
             return p.then(() => {
                 window.lockGameKeyboard();
-            }).catch((e) => console.warn('Fullscreen request failed:', e));
+            }).catch((e) => warn('Fullscreen request failed:', e));
         }
         window.lockGameKeyboard();
         return Promise.resolve();
     } catch (e) {
-        console.warn('Fullscreen request failed:', e);
+        warn('Fullscreen request failed:', e);
         return Promise.resolve();
     }
+};
+
+// Keep fullscreen tied to game focus without spamming warnings when the browser
+// refuses a request that did not come from a user gesture.
+window.ensureGameFullscreen = function () {
+    if (window.isFullscreenActive()) {
+        window.lockGameKeyboard();
+        return;
+    }
+    if (window.requestGameFullscreen) window.requestGameFullscreen({ silent: true });
 };
 
 window.exitGameFullscreen = function () {
@@ -379,11 +406,14 @@ function handleDocumentClick(event) {
 
 function onKeyDown(event) {
     if (!window.isLandscape) return;
+    const typing = isTypingTarget(event.target);
+    if (event.code !== 'F11' && event.key !== 'F11' && !typing && window.ensureGameFullscreen) {
+        window.ensureGameFullscreen();
+    }
 
     // While focused in-game (fullscreen/pointer lock), ignore browser inputs.
     // F11 is the only in/out-of-focus control and is left to the browser.
     const gameFocused = window.isGameFocused && window.isGameFocused();
-    const typing = isTypingTarget(event.target);
     if (gameFocused && !typing && event.code !== 'F11' && event.key !== 'F11') {
         // F11 is the only browser-level focus/fullscreen control.
         event.preventDefault();
@@ -406,6 +436,14 @@ function onKeyDown(event) {
 
     // Don't capture game controls while typing in an actual input field.
     if (typing) return;
+
+    // Escape closes the in-game pause menu and returns to the player view.
+    if ((event.code === 'Escape' || event.key === 'Escape') && window.resumeFromPausedMenu) {
+        if (window.resumeFromPausedMenu()) {
+            event.preventDefault();
+            return;
+        }
+    }
 
     // Movement and gameplay keys are disabled while the intro/menu/pause owns the camera.
     if (!window.isPlayerControlEnabled) return;
@@ -451,6 +489,8 @@ function onPointerLockChange() {
     if (document.pointerLockElement === window.renderer.domElement) {
         window.isPointerLocked = true;
         window.renderer.domElement.style.cursor = 'none';
+        // Pointer-locked gameplay focus always implies fullscreen.
+        if (window.ensureGameFullscreen) window.ensureGameFullscreen();
     } else {
         const wasLocked = window.isPointerLocked;
         window.isPointerLocked = false;
