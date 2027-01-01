@@ -1403,6 +1403,14 @@ body.ui-hidden .announcement-corner {
     margin-bottom: var(--chat-idle-bottom-gap);
 }
 
+/* Typing a command hides the chat history; only the command prompt and
+   suggestion list stay visible, like Minecraft. */
+#chat-container.is-command-mode #chat-log {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+
 /* The title/main menu hides the entire chat; pause keeps it behind the menu. */
 body.title-menu-active #chat-container {
     display: none !important;

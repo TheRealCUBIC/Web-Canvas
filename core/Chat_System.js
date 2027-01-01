@@ -21,6 +21,7 @@
     let chatSuggestions = null;
     let commandSuggestionOptions = [];
     let commandSuggestionContext = null;
+    let commandSuggestionIndex = 0;
     let idleTimer = null;
     let messageHistory = [];
     let historyIndex = -1;
@@ -973,6 +974,7 @@
     function clearCommandSuggestions() {
         commandSuggestionOptions = [];
         commandSuggestionContext = null;
+        commandSuggestionIndex = 0;
         if (chatSuggestions) chatSuggestions.replaceChildren();
         if (chatInput) chatInput.setAttribute('aria-expanded', 'false');
     }
@@ -981,6 +983,7 @@
         if (!chatSuggestions) return;
         commandSuggestionOptions = options;
         commandSuggestionContext = parsed;
+        commandSuggestionIndex = 0;
         const fragment = document.createDocumentFragment();
         const query = parsed.currentText || '';
         const queryLower = query.toLowerCase();
@@ -1032,17 +1035,42 @@
         chatInput.setAttribute('aria-expanded', 'true');
     }
 
+    function setCommandInputMode(active) {
+        if (chatContainer) chatContainer.classList.toggle('is-command-mode', !!active && chatOpen);
+    }
+
     function updateCommandSuggestions() {
         if (!chatOpen || !chatInput || !chatSuggestions) {
             clearCommandSuggestions();
+            setCommandInputMode(false);
             return;
         }
-        const result = getCommandSuggestions(chatInput.value);
+        const value = chatInput.value;
+        const isCommandInput = typeof value === 'string' && value.charAt(0) === '/';
+        setCommandInputMode(isCommandInput);
+        const result = getCommandSuggestions(value);
         if (!result || !result.options.length) {
             clearCommandSuggestions();
             return;
         }
         renderCommandSuggestions(result.parsed, result.options);
+    }
+
+    function setCommandSuggestionIndex(index) {
+        if (!commandSuggestionOptions.length || !chatSuggestions) return;
+        const count = commandSuggestionOptions.length;
+        const next = ((index % count) + count) % count;
+        commandSuggestionIndex = next;
+        const buttons = chatSuggestions.children;
+        for (let i = 0; i < buttons.length; i++) {
+            const selected = i === next;
+            buttons[i].classList.toggle('is-selected', selected);
+            buttons[i].setAttribute('aria-selected', selected ? 'true' : 'false');
+        }
+        const selectedButton = buttons[next];
+        if (selectedButton && selectedButton.scrollIntoView) {
+            selectedButton.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
     }
 
     function applyCommandSuggestion(option) {
@@ -1058,7 +1086,8 @@
 
     function completeCommand() {
         if (!commandSuggestionOptions.length) return false;
-        return applyCommandSuggestion(commandSuggestionOptions[0]);
+        const index = Math.max(0, Math.min(commandSuggestionIndex, commandSuggestionOptions.length - 1));
+        return applyCommandSuggestion(commandSuggestionOptions[index]);
     }
 
     function onChatInputChanged() {
@@ -1113,6 +1142,7 @@
             if (document.body) document.body.classList.remove('chat-open');
             if (chatContainer) chatContainer.classList.remove('is-open');
             clearCommandSuggestions();
+            setCommandInputMode(false);
             return;
         }
         chatOpen = false;
@@ -1124,6 +1154,7 @@
             chatInput.blur();
         }
         clearCommandSuggestions();
+        setCommandInputMode(false);
         historyIndex = -1;
         draftBeforeHistory = '';
         scheduleIdle();
@@ -1145,7 +1176,7 @@
         }
         rememberHistory(text);
         if (text.startsWith('/')) {
-            addPlayerMessage(text);
+            // Commands only show their output, never the entered command itself.
             executeCommand(text);
         } else {
             addPlayerMessage(text);
@@ -1171,6 +1202,12 @@
             return;
         }
         if (event.code === 'ArrowUp' || event.key === 'ArrowUp') {
+            if (commandSuggestionOptions.length) {
+                event.preventDefault();
+                event.stopPropagation();
+                setCommandSuggestionIndex(commandSuggestionIndex - 1);
+                return;
+            }
             if (browseHistory(-1)) {
                 event.preventDefault();
                 event.stopPropagation();
@@ -1178,6 +1215,12 @@
             return;
         }
         if (event.code === 'ArrowDown' || event.key === 'ArrowDown') {
+            if (commandSuggestionOptions.length) {
+                event.preventDefault();
+                event.stopPropagation();
+                setCommandSuggestionIndex(commandSuggestionIndex + 1);
+                return;
+            }
             if (browseHistory(1)) {
                 event.preventDefault();
                 event.stopPropagation();
