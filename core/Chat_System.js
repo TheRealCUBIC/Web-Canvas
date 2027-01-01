@@ -74,10 +74,10 @@
         if (chatLog) chatLog.scrollTop = chatLog.scrollHeight;
     }
 
-    // Only the cut-off top edge of a full, scrollable log fades a little;
-    // every fully visible message keeps full opacity.
-    const TOP_FADE_PX = 28;
-    const TOP_FADE_OPACITY = 0.72;
+    // Only the cut-off top end of a full, scrollable log fades out, gently
+    // across the first couple of rows; everything below stays fully opaque.
+    const TOP_FADE_MIN_OPACITY = 0.38;
+    const TOP_FADE_SPAN_ROWS = 2;
 
     function updateLogFade() {
         if (!chatLog) return;
@@ -89,14 +89,13 @@
             return;
         }
         const logTop = chatLog.getBoundingClientRect().top;
+        const rowHeight = rows[0].getBoundingClientRect().height || 30;
+        const fadeSpan = Math.max(rowHeight * TOP_FADE_SPAN_ROWS, 48);
         for (let i = 0; i < rows.length; i++) {
             const rect = rows[i].getBoundingClientRect();
-            const distance = rect.bottom - logTop;
-            let opacity = 1;
-            if (distance < TOP_FADE_PX) {
-                const t = Math.max(0, distance) / TOP_FADE_PX;
-                opacity = TOP_FADE_OPACITY + (1 - TOP_FADE_OPACITY) * t;
-            }
+            const center = rect.top + rect.height / 2 - logTop;
+            const t = Math.min(1, Math.max(0, center / fadeSpan));
+            const opacity = TOP_FADE_MIN_OPACITY + (1 - TOP_FADE_MIN_OPACITY) * t;
             rows[i].style.opacity = opacity.toFixed(3);
         }
     }
