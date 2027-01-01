@@ -1175,13 +1175,23 @@
             return;
         }
         rememberHistory(text);
-        if (text.startsWith('/')) {
+        const isCommand = text.startsWith('/');
+        // Close chat first so command mode (hidden log) is cleared before any
+        // output is appended. Otherwise output can be laid out while the log is
+        // still hidden and any error thrown by a command leaves chat stuck open.
+        closeChat();
+        if (isCommand) {
             // Commands only show their output, never the entered command itself.
-            executeCommand(text);
+            try {
+                executeCommand(text);
+            } catch (error) {
+                console.error('Command execution failed:', error);
+                const detail = error && error.message ? error.message : String(error);
+                addSystemMessage('Command failed: ' + detail, 'error');
+            }
         } else {
             addPlayerMessage(text);
         }
-        closeChat();
     }
 
     function onChatInputKeyDown(event) {
