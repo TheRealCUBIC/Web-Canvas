@@ -62,7 +62,9 @@ window.gameSettings = {
     invertY: false,
     fov: 90,
     playIntroOnLoad: true,
-    skipLongIntro: false
+    skipLongIntro: false,
+    // Temporary tuner value: strength (0-1) of the chat history's top-end fade.
+    chatFade: 0.62
 };
 
 window.loadSettings = function () {
