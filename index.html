@@ -90,8 +90,10 @@
         <div id="chat-container" class="is-idle" aria-label="Chat">
             <div id="chat-log" role="log" aria-live="polite"></div>
             <div id="chat-input-row">
+                <div id="chat-command-suggestions" role="listbox" aria-label="Command suggestions"></div>
                 <input id="chat-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
-                    maxlength="256" placeholder="Type a message or /command..." aria-label="Chat message or command">
+                    maxlength="256" placeholder="Type a message or /command..." aria-label="Chat message or command"
+                    aria-autocomplete="list" aria-controls="chat-command-suggestions" aria-expanded="false">
             </div>
         </div>
     </div>
