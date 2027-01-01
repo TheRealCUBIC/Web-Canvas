@@ -41,10 +41,10 @@
 
     // Pre-intro opening: black screen -> 4 L corners form a plus -> hold -> vanish ->
     // gap -> reappear -> corners travel to the screen corners, opening a window over
-    // the world. Normal mode starts the existing intro behind the opening so the
-    // window reveals the real white world/intro; skip mode keeps the title camera
-    // spinning behind it at its normal main-menu speed.
-    const PRE_INTRO_TIMING = Object.freeze({
+    // the world. Normal mode keeps the intro stopped until the window has fully opened;
+    // skip mode keeps the title camera spinning behind it at its normal menu speed.
+    // Kept mutable so the Intro Tuner can adjust the opening live.
+    const PRE_INTRO_OPENING_DEFAULTS = Object.freeze({
         // The pop-in/out section runs 1.5x faster than the original timing.
         popIn: 0.34 / 1.5,
         hold: 0.30 / 1.5,
@@ -52,12 +52,26 @@
         gap: 0.30 / 1.5,
         popIn2: 0.34 / 1.5,
         // Window opening runs 2x faster than the original timing.
-        open: 1.15 / 2
+        open: 1.15 / 2,
+        // The curtain hole trails the moving brackets briefly so they are visibly
+        // separated from the window edge instead of moving as one connected piece.
+        windowLag: 0.06,
+        // Geometry tuning: corner box size as % of the short edge, and how far the
+        // brackets travel past the bar thickness when exiting the screen.
+        cornerSize: 10,
+        exitOvershoot: 1.12
     });
-    window.PRE_INTRO_TIMING = PRE_INTRO_TIMING;
-    // The curtain hole trails the moving brackets briefly so they are visibly
-    // separated from the window edge instead of moving as one connected piece.
-    const PRE_INTRO_WINDOW_LAG = 0.06;
+    const PRE_INTRO_OPENING = Object.assign({}, PRE_INTRO_OPENING_DEFAULTS);
+    window.PRE_INTRO_OPENING = PRE_INTRO_OPENING;
+    // Backwards-compatible alias for the phase timings (also used by tuning tools).
+    window.PRE_INTRO_TIMING = PRE_INTRO_OPENING;
+
+    function getPreIntroOpeningValue(key, min) {
+        const raw = Number(PRE_INTRO_OPENING[key]);
+        const fallback = Number(PRE_INTRO_OPENING_DEFAULTS[key]);
+        const value = Number.isFinite(raw) ? raw : fallback;
+        return Math.max(Number.isFinite(min) ? min : 0, value);
+    }
 
     const preIntro = {
         phase: 'idle', // idle | pop1 | hold1 | out1 | gap | pop2 | open | done
@@ -235,7 +249,8 @@
         // stay point-symmetric and perfectly in sync.
         const dx = cx - h;
         const dy = cy - h;
-        const out = (bar * 1.12) / Math.min(dx, dy);
+        const overshoot = getPreIntroOpeningValue('exitOvershoot', 1);
+        const out = (bar * overshoot) / Math.min(dx, dy);
         const ex = dx * out;
         const ey = dy * out;
         const ends = {
@@ -268,8 +283,9 @@
         if (!els) return;
         const W = Math.max(1, window.innerWidth || 1);
         const H = Math.max(1, window.innerHeight || 1);
-        // Matches the visualiser proportions (corner box ≈ 10% of the short edge).
-        const S = Math.max(44, Math.min(240, Math.min(W, H) * 0.10));
+        // Matches the visualiser proportions (default ≈ 10% of the short edge).
+        const cornerSizePct = getPreIntroOpeningValue('cornerSize', 1);
+        const S = Math.max(44, Math.min(240, Math.min(W, H) * (cornerSizePct / 100)));
         const phase = preIntro.phase;
         let scale = 0;
         let opacity = 0;
@@ -285,12 +301,12 @@
             scale = 0;
             opacity = 0;
         } else if (phase === 'open') {
-            const duration = Math.max(0.001, PRE_INTRO_TIMING.open);
+            const duration = Math.max(0.001, getPreIntroOpeningValue('open', 0.001));
             const t = clamp01(preIntro.elapsed / duration);
             moveProgress = t;
             // The window edge lags the brackets slightly, then catches up before
             // the opening ends so both finish together and the corners fully exit.
-            const lag = Math.min(PRE_INTRO_WINDOW_LAG, duration * 0.4);
+            const lag = Math.min(getPreIntroOpeningValue('windowLag', 0), duration * 0.4);
             windowProgress = clamp01((preIntro.elapsed - lag) / Math.max(0.001, duration - lag));
             scale = 1;
             opacity = 1;
@@ -422,10 +438,10 @@
             // orbit time so there is no snap or speed change.
             enterTitleMenuDirectly(orbitElapsed);
         } else if (sequence.phase === 'idle') {
-            // Skipped during the pop phases before the underlying intro started.
+            // Normal mode / skipped opening: the intro starts only now that the
+            // window is fully open and the overlay is gone.
             beginSequence();
         }
-        // Normal mode already started the intro behind the opening; it keeps running.
     }
 
     window.skipPreIntroOpening = function () {
@@ -448,12 +464,12 @@
         while (preIntro.active && guard++ < 8) {
             const phase = preIntro.phase;
             let duration = 0;
-            if (phase === 'pop1') duration = PRE_INTRO_TIMING.popIn;
-            else if (phase === 'hold1') duration = PRE_INTRO_TIMING.hold;
-            else if (phase === 'out1') duration = PRE_INTRO_TIMING.popOut;
-            else if (phase === 'gap') duration = PRE_INTRO_TIMING.gap;
-            else if (phase === 'pop2') duration = PRE_INTRO_TIMING.popIn2;
-            else if (phase === 'open') duration = PRE_INTRO_TIMING.open;
+            if (phase === 'pop1') duration = getPreIntroOpeningValue('popIn', 0);
+            else if (phase === 'hold1') duration = getPreIntroOpeningValue('hold', 0);
+            else if (phase === 'out1') duration = getPreIntroOpeningValue('popOut', 0);
+            else if (phase === 'gap') duration = getPreIntroOpeningValue('gap', 0);
+            else if (phase === 'pop2') duration = getPreIntroOpeningValue('popIn2', 0);
+            else if (phase === 'open') duration = getPreIntroOpeningValue('open', 0.001);
             else return;
 
             if (preIntro.elapsed < duration) break;
@@ -464,11 +480,6 @@
             else if (phase === 'gap') preIntro.phase = 'pop2';
             else if (phase === 'pop2') {
                 preIntro.phase = 'open';
-                if (!preIntro.revealScene && sequence.phase === 'idle') {
-                    // Normal mode: start the real intro behind the opening so the
-                    // window reveals the white world already beginning its reveal.
-                    beginSequence({ fromPreIntro: true });
-                }
             } else if (phase === 'open') {
                 finishPreIntroOpening();
                 return;
@@ -614,11 +625,10 @@
         if (!enabled && window.keysPressed) window.keysPressed = {};
     }
 
-    function beginSequence(options) {
-        const fromPreIntro = !!(options && options.fromPreIntro);
+    function beginSequence() {
         if (sequence.phase !== 'idle') return;
         if (!window.isLandscape) return;
-        if (preIntro.active && !fromPreIntro) cancelPreIntroOverlay();
+        if (preIntro.active) cancelPreIntroOverlay();
 
         sequence.phase = 'intro';
         sequence.elapsed = 0;

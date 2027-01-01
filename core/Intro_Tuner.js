@@ -1,13 +1,14 @@
 /* Intro_Tuner.js
    Temporary floating panel for tuning every value used by the intro:
-   camera orbit, ground wave, sky reveal, grid/world look, and sequence jumps.
-   Hidden by default: press F2 to show/hide it (works with or without Dev Mode).
-   Drag the header to move it.
+   L-corner opening, camera orbit, ground wave, sky reveal, grid/world look, and
+   sequence jumps. Hidden by default: press F2 to show/hide it (works with or
+   without Dev Mode). Drag the header to move it.
 */
 
 (function () {
     const CAMERA_STORAGE_KEY = 'blankCanvasIntroTunerCameraV3';
     const LEGACY_CAMERA_STORAGE_KEYS = ['blankCanvasIntroTunerCameraV2', 'blankCanvasIntroTunerCamera'];
+    const OPENING_STORAGE_KEY = 'blankCanvasIntroTunerOpeningV1';
 
     const DEFAULT_CAMERA = Object.freeze({
         startY: 7.5,
@@ -22,6 +23,18 @@
         groundStartDelay: 0.0,
         menuRevealProgress: 0.5,
         enterDuration: 1.2
+    });
+
+    const DEFAULT_OPENING = Object.freeze({
+        popIn: 0.34 / 1.5,
+        hold: 0.30 / 1.5,
+        popOut: 0.20 / 1.5,
+        gap: 0.30 / 1.5,
+        popIn2: 0.34 / 1.5,
+        open: 1.15 / 2,
+        windowLag: 0.06,
+        cornerSize: 10,
+        exitOvershoot: 1.12
     });
 
     const DEFAULT_INTRO_ANIMATION = Object.freeze({
@@ -60,6 +73,18 @@
     });
 
     // --- Field definitions -------------------------------------------------
+    const OPENING_FIELDS = [
+        { key: 'popIn', label: 'Pop In (s)', min: 0.01, max: 2, step: 0.005, digits: 3 },
+        { key: 'hold', label: 'Hold (s)', min: 0, max: 2, step: 0.005, digits: 3 },
+        { key: 'popOut', label: 'Pop Out (s)', min: 0.01, max: 2, step: 0.005, digits: 3 },
+        { key: 'gap', label: 'Gap (s)', min: 0, max: 2, step: 0.005, digits: 3 },
+        { key: 'popIn2', label: 'Pop In 2 (s)', min: 0.01, max: 2, step: 0.005, digits: 3 },
+        { key: 'open', label: 'Window Open (s)', min: 0.05, max: 4, step: 0.005, digits: 3 },
+        { key: 'windowLag', label: 'Window Lag (s)', min: 0, max: 0.5, step: 0.005, digits: 3 },
+        { key: 'cornerSize', label: 'Corner Size (%)', min: 2, max: 30, step: 0.5, digits: 1 },
+        { key: 'exitOvershoot', label: 'Exit Overshoot (×)', min: 1, max: 2, step: 0.02, digits: 2 }
+    ];
+
     const CAMERA_FIELDS = [
         { key: 'startY', label: 'Start Height', min: 0.5, max: 30, step: 0.5, digits: 2 },
         { key: 'endY', label: 'End Height', min: 1, max: 150, step: 1, digits: 1 },
@@ -146,6 +171,23 @@
         return Number(value).toFixed(digits);
     }
 
+    function getOpeningConfig() {
+        return window.PRE_INTRO_OPENING || window.PRE_INTRO_TIMING || null;
+    }
+
+    function getOpeningValue(field) {
+        const cfg = getOpeningConfig();
+        const raw = Number(cfg ? cfg[field.key] : NaN);
+        return field.toUi ? field.toUi(raw) : raw;
+    }
+
+    function setOpeningValue(field, uiValue) {
+        const cfg = getOpeningConfig();
+        if (!cfg) return;
+        const raw = field.fromUi ? field.fromUi(uiValue) : uiValue;
+        cfg[field.key] = raw;
+    }
+
     function getCameraValue(field) {
         const raw = Number(window.INTRO_CAMERA[field.key]);
         return field.toUi ? field.toUi(raw) : raw;
@@ -197,6 +239,14 @@
                 }
             }
         }
+    }
+
+    function applyOpeningChange() {
+        const cfg = getOpeningConfig();
+        if (!cfg) return;
+        try {
+            localStorage.setItem(OPENING_STORAGE_KEY, JSON.stringify(cfg));
+        } catch (e) { }
     }
 
     function syncSequenceDuration(totalDuration) {
@@ -461,7 +511,11 @@
                 playIntroOnLoad: 'Intro-on-load preference updated (Replay applies it)',
                 skipLongIntro: 'Skip Long Intro updated (applies on next run)'
             };
-            if (labels[key] && key) setStatus(labels[key]);
+            if (labels[key] && key) {
+                setStatus(labels[key]);
+            } else if (key && OPENING_FIELDS.some((field) => field.key === key)) {
+                setStatus('Opening animation updated');
+            }
         });
     }
 
@@ -534,7 +588,12 @@
 
     function resetDefaults() {
         Object.assign(window.INTRO_CAMERA, DEFAULT_CAMERA);
-        try { localStorage.removeItem(CAMERA_STORAGE_KEY); } catch (e) { }
+        const openingCfg = getOpeningConfig();
+        if (openingCfg) Object.assign(openingCfg, DEFAULT_OPENING);
+        try {
+            localStorage.removeItem(CAMERA_STORAGE_KEY);
+            localStorage.removeItem(OPENING_STORAGE_KEY);
+        } catch (e) { }
 
         window.gameSettings.introAnimation = Object.assign({}, DEFAULT_INTRO_ANIMATION);
         Object.assign(window.gameSettings, DEFAULT_GRID);
@@ -559,6 +618,7 @@
         grid.gridMatchedToTexture = window.gameSettings.gridMatchedToTexture !== false;
         grid.fogEnabled = !!window.gameSettings.fogEnabled;
         return {
+            opening: Object.assign({}, getOpeningConfig() || {}),
             camera: Object.assign({}, window.INTRO_CAMERA),
             cameraDegrees: {
                 startAngle: window.INTRO_CAMERA.startAngle * 180 / Math.PI,
@@ -613,7 +673,26 @@
     // Kept for compatibility with UI_System; the tuner stays available in all modes.
     window.setIntroTunerDevMode = function () { };
 
-    // --- Browser storage for camera values ---------------------------------
+    // --- Browser storage for opening/camera values -------------------------
+    function loadOpeningOverrides() {
+        const cfg = getOpeningConfig();
+        if (!cfg) return;
+        try {
+            const raw = localStorage.getItem(OPENING_STORAGE_KEY);
+            if (!raw) return;
+            const parsed = JSON.parse(raw);
+            if (!parsed || typeof parsed !== 'object') return;
+            for (const field of OPENING_FIELDS) {
+                if (!Object.prototype.hasOwnProperty.call(parsed, field.key)) continue;
+                const rawValue = Number(parsed[field.key]);
+                if (!Number.isFinite(rawValue)) continue;
+                const uiValue = field.toUi ? field.toUi(rawValue) : rawValue;
+                const clampedUi = clamp(uiValue, field.min, field.max);
+                cfg[field.key] = field.fromUi ? field.fromUi(clampedUi) : clampedUi;
+            }
+        } catch (e) { }
+    }
+
     function loadCameraOverrides() {
         try {
             const raw = localStorage.getItem(CAMERA_STORAGE_KEY);
@@ -686,6 +765,18 @@
             set: (checked) => { window.gameSettings.skipLongIntro = !!checked; },
             apply: () => { }
         });
+
+        // Opening animation section (L-corner preview, live while it is playing)
+        const openingSection = createSection('Opening', true);
+        for (const spec of OPENING_FIELDS) {
+            createNumberRow(
+                openingSection,
+                spec,
+                () => getOpeningValue(spec),
+                (value) => setOpeningValue(spec, value),
+                (key) => applyOpeningChange(key)
+            );
+        }
 
         // Camera section
         const cameraSection = createSection('Camera', true);
@@ -872,6 +963,14 @@
         try {
             for (const key of LEGACY_CAMERA_STORAGE_KEYS) localStorage.removeItem(key);
         } catch (e) { }
+        const openingCfg = getOpeningConfig();
+        if (openingCfg) {
+            for (const key of Object.keys(DEFAULT_OPENING)) {
+                const raw = Number(openingCfg[key]);
+                if (!Number.isFinite(raw)) openingCfg[key] = DEFAULT_OPENING[key];
+            }
+        }
+        loadOpeningOverrides();
         loadCameraOverrides();
 
         // Ensure defaults exist if settings came from an older save.
